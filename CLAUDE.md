@@ -16,3 +16,6 @@ Pokój HQ w folderze `C:\Users\diame\Desktop\Projekty\panda-strength`, założon
 
 ## Aktywne decyzje
 @docs/decyzje/AKTYWNE.md
+
+## Zasady projektu (Expo)
+@AGENTS.md
