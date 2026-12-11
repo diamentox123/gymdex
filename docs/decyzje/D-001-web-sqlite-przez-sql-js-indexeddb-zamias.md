@@ -1,7 +1,7 @@
 ---
 kod: D-001
 tytul: Web: SQLite przez sql.js + IndexedDB zamiast expo-sqlite web
-status: proponowana
+status: przyjeta
 data: 2026-12-11
 autor: frontend
 ---

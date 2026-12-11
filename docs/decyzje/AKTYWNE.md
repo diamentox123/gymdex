@@ -1,2 +1,3 @@
 # Aktywne decyzje — Panda Strength
 <!-- Plik generuje HQ (decyzja_dodaj / decyzja_status). Najwyżej 20 decyzji; zastąpione trafiają do ARCHIWUM.md. -->
+- D-001 — Web: SQLite przez sql.js + IndexedDB zamiast expo-sqlite web: Na webie baza to sql.js (SQLite WASM w pamięci, synchroniczny) z tym samym schematem i bootstrapem co natywnie, opakowany adapterem o API e…
