@@ -3,11 +3,13 @@
  *
  * sql.js trzyma bazę w pamięci, więc po każdej zmianie zapisujemy kopię.
  * Zmiany wykrywamy przez `total_changes()` — licznik zeruje się po
- * `export()` (sql.js otwiera bazę na nowo), więc > 0 znaczy „niezapisane”.
+ * `export()` (sql.js otwiera bazę na nowo), więc > 0 znaczy „niezapisane”;
+ * flaga `dirty` trzyma ten stan, dopóki zapis do IndexedDB się nie uda.
  * Zapis: co `intervalMs`, przy schowaniu karty (`visibilitychange`) i przy
  * `pagehide` — iOS może ubić PWA w tle bez dalszych zdarzeń.
  */
-import type { Database } from 'sql.js';
+import type { Database, SqlJsStatic } from 'sql.js';
+import { setStorageStatus } from './storage-status';
 
 const IDB_NAME = 'panda-strength';
 const STORE = 'sqlite';
@@ -49,48 +51,123 @@ export function saveDbBytes(bytes: Uint8Array, idb?: IDBFactory): Promise<unknow
   return tx('readwrite', (s) => s.put(bytes, KEY), idb);
 }
 
-/** true, gdy od ostatniego `export()` w bazie coś się zmieniło. */
+/**
+ * Bazy, których ostatni `export()` nie trafił jeszcze do IndexedDB. Potrzebne,
+ * bo `export()` zeruje `total_changes()` przed zapisem: bez tej flagi nieudany
+ * zapis (brak miejsca, tryb prywatny) wyglądałby jak udany i nie byłby ponawiany.
+ */
+const dirty = new WeakSet<Database>();
+
+/** true, gdy w bazie są zmiany jeszcze niezapisane w IndexedDB. */
 export function hasUnsavedChanges(db: Database): boolean {
-  return Number(db.exec('SELECT total_changes()')[0]?.values[0]?.[0] ?? 0) > 0;
+  return dirty.has(db) || Number(db.exec('SELECT total_changes()')[0]?.values[0]?.[0] ?? 0) > 0;
 }
 
-/** Zapisuje bazę, jeśli ma niezapisane zmiany. Zwraca true, gdy zapisano. */
+/**
+ * Zapisuje bazę, jeśli ma niezapisane zmiany. Zwraca true, gdy zapisano.
+ * Przy błędzie zapisu baza zostaje „brudna” (następne wywołanie ponowi zapis),
+ * a stan błędu widzi UI (`storage-status`).
+ */
 export async function flushDb(db: Database, save: (b: Uint8Array) => Promise<unknown> = saveDbBytes): Promise<boolean> {
   if (!hasUnsavedChanges(db)) return false;
-  await save(db.export());
+  dirty.add(db);
+  try {
+    await save(db.export());
+  } catch (err) {
+    setStorageStatus({ saveFailed: true });
+    throw err;
+  }
+  // Zmiany zrobione w trakcie zapisu podbiją total_changes, więc nie zginą.
+  dirty.delete(db);
+  setStorageStatus({ saveFailed: false });
   return true;
 }
 
-/** Uruchamia autozapis; zwraca funkcję zatrzymującą. */
-export function startAutoSave(db: Database, intervalMs = 1500): () => void {
+/**
+ * Uruchamia autozapis (z ponawianiem nieudanych zapisów co `intervalMs`);
+ * zwraca funkcję zatrzymującą.
+ */
+export function startAutoSave(
+  db: Database,
+  intervalMs = 1500,
+  save: (b: Uint8Array) => Promise<unknown> = saveDbBytes
+): () => void {
   let busy = false;
+  let again = false;
   const tick = () => {
-    if (busy) return;
+    // Zdarzenie (np. pagehide) w trakcie zapisu nie przepada — zapis powtórzy się zaraz po nim.
+    if (busy) {
+      again = true;
+      return;
+    }
     busy = true;
-    flushDb(db)
-      .catch((err) => console.warn('[db] zapis do IndexedDB nie powiódł się', err))
+    flushDb(db, save)
+      .catch((err) => console.warn('[db] zapis do IndexedDB nie powiódł się — ponowię', err))
       .finally(() => {
         busy = false;
+        if (again) {
+          again = false;
+          tick();
+        }
       });
   };
   const onHide = () => {
     if (document.visibilityState === 'hidden') tick();
   };
   const timer = setInterval(tick, intervalMs);
-  document.addEventListener('visibilitychange', onHide);
-  window.addEventListener('pagehide', tick);
+  const hasDom = typeof document !== 'undefined' && typeof window !== 'undefined';
+  if (hasDom) {
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', tick);
+  }
   return () => {
     clearInterval(timer);
-    document.removeEventListener('visibilitychange', onHide);
-    window.removeEventListener('pagehide', tick);
+    if (hasDom) {
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', tick);
+    }
   };
 }
 
-/** Prosi przeglądarkę, by nie usuwała danych przy braku miejsca (Safari 15.2+). */
-export async function requestPersistentStorage(): Promise<boolean> {
+/**
+ * Otwiera bazę z bajtów zapisanych w IndexedDB i włącza autozapis.
+ * Gdy odczyt się nie uda, zwraca pustą bazę BEZ autozapisu — inaczej pusta
+ * baza nadpisałaby dane właściciela pod kluczem 'main'. UI pokazuje wtedy błąd.
+ */
+export async function openPersistentDb(
+  SQL: SqlJsStatic,
+  opts: {
+    load?: () => Promise<Uint8Array | null>;
+    save?: (b: Uint8Array) => Promise<unknown>;
+    intervalMs?: number;
+    /** Przygotowanie bazy (schemat, migracje) przed startem autozapisu. */
+    prepare?: (db: Database) => void;
+  } = {}
+): Promise<{ db: Database; stopAutoSave: (() => void) | null }> {
+  const { load = () => loadDbBytes(), save, intervalMs, prepare } = opts;
+  let bytes: Uint8Array | null;
   try {
-    return (await navigator.storage?.persist?.()) ?? false;
-  } catch {
-    return false;
+    bytes = await load();
+  } catch (err) {
+    console.warn('[db] odczyt z IndexedDB nie powiódł się — autozapis wyłączony', err);
+    setStorageStatus({ loadFailed: true });
+    const db = new SQL.Database();
+    prepare?.(db);
+    return { db, stopAutoSave: null };
   }
+  const db = bytes ? new SQL.Database(bytes) : new SQL.Database();
+  prepare?.(db);
+  return { db, stopAutoSave: startAutoSave(db, intervalMs, save) };
+}
+
+/** Prosi przeglądarkę, by nie usuwała danych przy braku miejsca (Safari 15.2+). Wynik trafia do UI. */
+export async function requestPersistentStorage(): Promise<boolean> {
+  let ok = false;
+  try {
+    ok = (await navigator.storage?.persist?.()) ?? false;
+  } catch {
+    ok = false;
+  }
+  setStorageStatus({ persisted: ok });
+  return ok;
 }

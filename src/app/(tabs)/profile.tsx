@@ -13,6 +13,7 @@ import { Icon } from '@/components/Icon';
 import { OptionRow } from '@/components/OptionRow';
 import { useTheme, Spacing, Radius } from '@/theme';
 import { useSettings } from '@/store/settings';
+import { useStorageStatus } from '@/db/web/storage-status';
 import { getBodyMeasurements } from '@/db/repo-stats';
 import { rebuildAllPRs } from '@/db/repo-workouts';
 import { exportData, dataSummary, importData, exportWorkoutsCsv } from '@/db/backup';
@@ -27,6 +28,7 @@ export default function ProfileTab() {
   const settings = useSettings((s) => s.settings);
   const update = useSettings((s) => s.update);
   const reloadSettings = useSettings((s) => s.load);
+  const { persisted } = useStorageStatus();
 
   const [measurements, setMeasurements] = useState<BodyMeasurementRow[]>([]);
   const [summary, setSummary] = useState({ workouts: 0, exercises: 0, routines: 0 });
@@ -299,6 +301,13 @@ export default function ProfileTab() {
             ? 'Eksport zapisuje całą bazę do pliku (na iPhonie: „Zachowaj w Plikach”). Import wczytuje ją z pliku lub schowka i zastępuje obecne dane.'
             : 'Eksport kopiuje całą bazę do schowka. Import wczytuje ją z pliku lub schowka i zastępuje obecne dane.'}
         </Text>
+        {persisted !== null ? (
+          <Text variant="caption" color={persisted ? c.textMuted : c.text} center style={{ marginTop: Spacing.xs }}>
+            {persisted
+              ? 'Pamięć trwała włączona: przeglądarka nie usunie danych przy braku miejsca.'
+              : 'Przeglądarka nie przyznała pamięci trwałej — dane mogą zostać usunięte przy braku miejsca. Rób eksport co tydzień.'}
+          </Text>
+        ) : null}
       </Section>
 
       {/* Rekordy */}

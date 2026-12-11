@@ -19,7 +19,7 @@ import type { Database, SqlJsStatic } from 'sql.js';
 import * as schema from './schema';
 import { bootstrapSchema } from './bootstrap';
 import { wrapSqlJs } from './web/sqljs-adapter';
-import { loadDbBytes, requestPersistentStorage, startAutoSave } from './web/persistence';
+import { openPersistentDb, requestPersistentStorage } from './web/persistence';
 
 const BASE = process.env.EXPO_BASE_URL ?? '';
 const SQLJS_DIR = `${BASE}/sqljs/`;
@@ -47,16 +47,12 @@ function loadSqlJsScript(): Promise<void> {
 async function open(): Promise<void> {
   await loadSqlJsScript();
   const SQL = await globalInit()!({ locateFile: (f) => SQLJS_DIR + f });
-  const bytes = await loadDbBytes().catch((err) => {
-    console.warn('[db] odczyt z IndexedDB nie powiódł się', err);
-    return null;
-  });
-  _raw = bytes ? new SQL.Database(bytes) : new SQL.Database();
+  // Błąd odczytu IndexedDB → pusta baza bez autozapisu (nie nadpisze danych), komunikat w UI.
+  const { db } = await openPersistentDb(SQL, { prepare: (raw) => bootstrapSchema(wrapSqlJs(raw)) });
+  _raw = db;
   _adapter = wrapSqlJs(_raw);
-  bootstrapSchema(_adapter);
   // drizzle sql-js ma ten sam (synchroniczny) interfejs zapytań co expo-sqlite.
   _db = drizzle(_raw, { schema }) as unknown as ExpoSQLiteDatabase<typeof schema>;
-  startAutoSave(_raw);
   void requestPersistentStorage();
 }
 
