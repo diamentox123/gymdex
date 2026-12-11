@@ -48,6 +48,13 @@ describe('import kopii zapasowej (format panda-backup.json)', () => {
     expect(() => importData(broken)).toThrow();
     expect(dataSummary()).toEqual(before);
   });
+
+  it('nazwa kolumny spoza schematu (np. wstrzyknięcie SQL) jest odrzucana', () => {
+    const before = dataSummary();
+    const evil = { version: 1, tables: { ...SAMPLE_BACKUP.tables, routines: [{ 'id") VALUES (1); DROP TABLE workouts; --': 1 }] } };
+    expect(() => importData(evil)).toThrow(/nieznaną kolumnę/);
+    expect(dataSummary()).toEqual(before);
+  });
 });
 
 describe('eksport CSV', () => {

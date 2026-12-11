@@ -104,10 +104,16 @@ export function importData(raw: unknown): { inserted: Record<string, number> } {
     for (const table of BACKUP_TABLES) {
       const rows = (data.tables[table] as Record<string, unknown>[] | undefined) ?? [];
       inserted[table] = 0;
+      // Nazwy kolumn idą do SQL-a, więc tylko te, które tabela naprawdę ma (biała lista z PRAGMA).
+      const known = new Set(
+        db.getAllSync<{ name: string }>(`PRAGMA table_info(${table})`).map((c) => c.name)
+      );
       for (const row of rows) {
         if (row == null || typeof row !== 'object') continue;
         const cols = Object.keys(row);
         if (cols.length === 0) continue;
+        const unknown = cols.find((col) => !known.has(col));
+        if (unknown) throw new Error(`Kopia zawiera nieznaną kolumnę „${unknown}” w tabeli ${table}.`);
         const placeholders = cols.map(() => '?').join(', ');
         const colList = cols.map((col) => `"${col}"`).join(', ');
         db.runSync(

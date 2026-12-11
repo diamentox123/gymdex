@@ -46,7 +46,7 @@ if (!html.includes('rel="manifest"')) {
     .replace('<html lang="en">', '<html lang="pl">')
     .replace(
       /<meta name="viewport"[^>]*>/,
-      '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />'
+      '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />'
     )
     .replace('</head>', `    ${head}\n  </head>`)
     .replace('</body>', `  ${register}\n</body>`);

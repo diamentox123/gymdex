@@ -6,24 +6,41 @@
  * „Zachowaj w Plikach”), a gdy go brak — zwykłe pobranie pliku.
  */
 
-/** Wybór pliku .json. null = anulowano. */
+/** Poprzedni, niezamknięty wybór pliku (np. Safari < 16.4 nie wysyła `cancel`). */
+let pendingPick: (() => void) | null = null;
+
+/** Wybór pliku .json. null = anulowano. Obietnica zawsze się rozstrzyga. */
 export function pickBackupText(): Promise<string | null> {
+  pendingPick?.();
   return new Promise((resolve, reject) => {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = '.json,application/json,text/plain';
     input.style.display = 'none';
+    let done = false;
+    const finish = (fn: () => void) => {
+      if (done) return;
+      done = true;
+      pendingPick = null;
+      window.removeEventListener('focus', onFocus);
+      input.remove();
+      fn();
+    };
+    // Starsze Safari nie zgłasza anulowania: po powrocie fokusu bez pliku uznajemy wybór za anulowany.
+    const onFocus = () =>
+      setTimeout(() => {
+        if (!input.files?.length) finish(() => resolve(null));
+      }, 1500);
     input.addEventListener('change', () => {
       const file = input.files?.[0];
-      input.remove();
-      if (!file) return resolve(null);
-      file.text().then(resolve, () => reject(new Error('Nie udało się odczytać pliku.')));
+      finish(() =>
+        file ? file.text().then(resolve, () => reject(new Error('Nie udało się odczytać pliku.'))) : resolve(null)
+      );
     });
-    input.addEventListener('cancel', () => {
-      input.remove();
-      resolve(null);
-    });
+    input.addEventListener('cancel', () => finish(() => resolve(null)));
+    pendingPick = () => finish(() => resolve(null));
     document.body.appendChild(input);
+    window.addEventListener('focus', onFocus);
     input.click();
   });
 }

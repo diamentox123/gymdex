@@ -34,9 +34,15 @@ jobs:
 
       - run: npm ci
 
+      - run: npx tsc --noEmit
+
       - run: npm test
 
       - run: npm run build:pages
+
+      # import.meta in a classic script = SyntaxError = blank screen on the phone.
+      - name: Check bundle has no import.meta
+        run: "! grep -l 'import\\.meta' dist/_expo/static/js/web/*.js"
 
       - name: Publish dist to gh-pages
         working-directory: dist
