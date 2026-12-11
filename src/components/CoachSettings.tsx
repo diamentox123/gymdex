@@ -10,6 +10,7 @@ import { useTheme, Spacing, Radius } from '@/theme';
 import { isValidKey, normalizeUrl } from '@/lib/coach-core';
 import {
   checkCoachConnection,
+  clearCoachChat,
   coachSupported,
   loopbackAllowed,
   readCoachConfig,
@@ -59,6 +60,7 @@ function CoachSettingsInner() {
   const removeKey = () => {
     setKey('');
     saveCoachConfig({ url, key: '' });
+    clearCoachChat(); // wątek i niewysłane wiadomości czatu (K41)
     setMsg({ text: 'Klucz usunięty', ok: true });
   };
 

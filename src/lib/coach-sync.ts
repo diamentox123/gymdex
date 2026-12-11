@@ -27,3 +27,28 @@ export async function checkCoachConnection(_url: string, _key: string): Promise<
 }
 export function startCoachSync() {}
 export function decideSuggestion(_sg: Suggestion, _decision: 'accepted' | 'rejected') {}
+
+// ---------- czat (tylko web) ----------
+export type { ChatMessage, ChatOutboxItem, TrainerPresence } from './coach-core';
+import type { ChatOutboxItem, ChatStore, TrainerPresence } from './coach-core';
+
+export function setCoachChatOpen(_open: boolean) {}
+export function refreshCoachChat() {}
+export function sendCoachChat(_text: string): 'ok' | 'invalid' | 'full' {
+  return 'invalid';
+}
+export function retryCoachChat(_clientId: string) {}
+export function clearCoachChat() {}
+const EMPTY = {
+  store: { lastReadSeq: 0, messages: [] } as ChatStore,
+  pending: [] as ChatOutboxItem[],
+  trainer: null as TrainerPresence | null,
+  open: false,
+  rateLimited: false,
+};
+export function useCoachChat() {
+  return EMPTY;
+}
+export function useCoachChatUnread(): number {
+  return 0;
+}

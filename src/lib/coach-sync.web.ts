@@ -11,6 +11,19 @@ import { useWorkout, type LiveExercise } from '@/store/workout';
 
 import {
   acceptTarget,
+  CHAT_KEY,
+  CHAT_OPEN_POLL_MS,
+  isValidChatText,
+  lastSeqOf,
+  loadChatStore,
+  mergeChat,
+  newClientId,
+  parseChatResponse,
+  unreadCount,
+  type ChatMessage,
+  type ChatOutboxItem,
+  type ChatStore,
+  type TrainerPresence,
   buildSnapshot,
   CoachOutbox,
   CONFIG_KEY,
@@ -29,7 +42,7 @@ import {
   type Transport,
 } from './coach-core';
 
-export type { CoachConfig, Suggestion } from './coach-core';
+export type { ChatMessage, ChatOutboxItem, CoachConfig, Suggestion, TrainerPresence } from './coach-core';
 export const coachSupported = true;
 
 export type ConnectionResult = 'ok' | 'badKey' | 'offline';
@@ -189,6 +202,7 @@ async function flush() {
     retryTimer = null;
   }
   const r = await outbox.flush();
+  syncPending();
   if (r.state === 'retry') retryTimer = setTimeout(() => void flush(), r.delayMs);
 }
 
@@ -228,6 +242,7 @@ async function poll() {
   } catch {
     /* brak połączenia — spróbujemy przy następnym cyklu */
   }
+  void pollChat();
 }
 
 /** Uruchamia synchronizację (idempotentne). Wołane raz z `_layout`. */
@@ -238,8 +253,10 @@ export function startCoachSync() {
     { get: () => lsGet(OUTBOX_KEY), set: (v) => lsSet(OUTBOX_KEY, v) },
     transport,
     setSuggestions,
-    () => void poll() // 409: decyzja już zapadła inaczej — odśwież stan (D-011)
+    () => void poll(), // 409: decyzja już zapadła inaczej — odśwież stan (D-011)
+    onChatResult
   );
+  useChat.setState({ store: loadChatStore(lsGet(CHAT_KEY)), pending: [...outbox.pending.chat] });
   const w0 = useWorkout.getState();
   useCoach.setState({
     configured: activeConfig() != null,
@@ -296,4 +313,126 @@ export function decideSuggestion(sg: Suggestion, decision: 'accepted' | 'rejecte
   useCoach.setState({ decided });
   outbox?.addDecision({ id: sg.id, decision, decidedAt: Date.now() });
   kick();
+}
+
+// ---------- czat z trenerem (K39–K42, API §7) ----------
+
+interface ChatState {
+  store: ChatStore;
+  pending: ChatOutboxItem[];
+  trainer: TrainerPresence | null;
+  open: boolean;
+  rateLimited: boolean;
+}
+
+const useChat = create<ChatState>(() => ({
+  store: { lastReadSeq: 0, messages: [] },
+  pending: [],
+  trainer: null,
+  open: false,
+  rateLimited: false,
+}));
+
+function setChatStore(messages: ChatMessage[]) {
+  const { store, open } = useChat.getState();
+  const next: ChatStore = {
+    messages,
+    // Otwarty arkusz = wszystko przeczytane (licznik zeruje się przy otwarciu).
+    lastReadSeq: open ? Math.max(store.lastReadSeq, lastSeqOf(messages)) : store.lastReadSeq,
+  };
+  useChat.setState({ store: next });
+  lsSet(CHAT_KEY, JSON.stringify(next));
+}
+
+function syncPending() {
+  if (outbox) useChat.setState({ pending: [...outbox.pending.chat] });
+}
+
+function onChatResult(_item: ChatOutboxItem, status: number, json: unknown) {
+  const j = json as { message?: ChatMessage; trainer?: TrainerPresence; error?: string } | null;
+  if (status >= 200 && status < 300 && j?.message) {
+    setChatStore(mergeChat(useChat.getState().store.messages, [j.message]));
+  }
+  if (j?.trainer && typeof j.trainer.online === 'boolean') useChat.setState({ trainer: j.trainer });
+  if (status === 503 && j?.error === 'trainer_offline') {
+    useChat.setState({ trainer: { online: false, seenAt: useChat.getState().trainer?.seenAt ?? null } });
+  }
+  useChat.setState({ rateLimited: status === 429 });
+  syncPending();
+}
+
+let chatInFlight = false;
+
+/** `GET /v1/chat?since=` — dociąga nowe wiadomości i obecność trenera. */
+async function pollChat() {
+  const cfg = activeConfig();
+  if (!cfg || !visible() || chatInFlight) return;
+  chatInFlight = true;
+  try {
+    for (let i = 0; i < 5; i++) {
+      const since = lastSeqOf(useChat.getState().store.messages);
+      const res = await request(cfg, 'GET', `/v1/chat?since=${since}`);
+      const parsed = res.status === 200 ? parseChatResponse(res.json) : null;
+      if (!parsed) return;
+      useChat.setState({ trainer: parsed.trainer });
+      if (parsed.messages.length) setChatStore(mergeChat(useChat.getState().store.messages, parsed.messages));
+      if (!(res.json as { truncated?: boolean }).truncated) return;
+    }
+  } catch {
+    /* brak połączenia — następny cykl */
+  } finally {
+    chatInFlight = false;
+  }
+}
+
+let openTimer: ReturnType<typeof setInterval> | null = null;
+
+/** Otwiera/zamyka arkusz: przy otwarciu zeruje licznik i pyta co 3 s. */
+export function setCoachChatOpen(open: boolean) {
+  useChat.setState({ open });
+  if (openTimer) clearInterval(openTimer);
+  openTimer = null;
+  if (open) {
+    setChatStore(useChat.getState().store.messages);
+    void pollChat();
+    openTimer = setInterval(() => void pollChat(), CHAT_OPEN_POLL_MS);
+  }
+}
+
+/** Jedno pobranie (Profil bez treningu: przy wejściu). */
+export function refreshCoachChat() {
+  void pollChat();
+}
+
+/** 'ok' | 'invalid' (pusty, >280, niedozwolone znaki) | 'full' (5 w kolejce). */
+export function sendCoachChat(text: string): 'ok' | 'invalid' | 'full' {
+  if (!outbox || !isValidChatText(text)) return 'invalid';
+  const w = useWorkout.getState();
+  const sessionId = w.active && w.startedAt ? sessionIdFor(w.startedAt) : null;
+  const clientId = newClientId((n) => crypto.getRandomValues(new Uint8Array(n)));
+  if (!outbox.addChat(text, sessionId, clientId)) return 'full';
+  syncPending();
+  kick();
+  return 'ok';
+}
+
+export function retryCoachChat(clientId: string) {
+  outbox?.retryChat(clientId);
+  syncPending();
+  kick();
+}
+
+/** „Usuń klucz": wątek i niewysłane wiadomości znikają z urządzenia. */
+export function clearCoachChat() {
+  outbox?.clearChat();
+  lsSet(CHAT_KEY, null);
+  useChat.setState({ store: { lastReadSeq: 0, messages: [] }, pending: [], trainer: null, rateLimited: false });
+}
+
+export function useCoachChat() {
+  return useChat();
+}
+
+export function useCoachChatUnread(): number {
+  return useChat((s) => unreadCount(s.store));
 }

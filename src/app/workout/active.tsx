@@ -15,6 +15,7 @@ import { Icon } from '@/components/Icon';
 import { useTheme, Spacing, Radius } from '@/theme';
 import { ExerciseCard } from '@/components/workout/ExerciseCard';
 import { RestTimerBar } from '@/components/workout/RestTimerBar';
+import { CoachChatFab } from '@/components/CoachChat';
 import { WorkoutSummary } from '@/components/workout/WorkoutSummary';
 import { useWorkout } from '@/store/workout';
 import { useSettings } from '@/store/settings';
@@ -38,6 +39,7 @@ export default function ActiveWorkout() {
   const startedAt = useWorkout((s) => s.startedAt);
   const routineId = useWorkout((s) => s.routineId);
   const exercises = useWorkout((s) => s.exercises);
+  const restActive = useWorkout((s) => s.rest.active);
   const startEmpty = useWorkout((s) => s.startEmpty);
   const startFromRoutine = useWorkout((s) => s.startFromRoutine);
   const cancel = useWorkout((s) => s.cancel);
@@ -288,6 +290,8 @@ export default function ActiveWorkout() {
       </ScrollView>
 
       <RestTimerBar />
+      {/* Czat z trenerem (K39): nad paskiem przerwy, gdy ten jest widoczny. */}
+      <CoachChatFab bottom={restActive ? 104 : Spacing.lg} />
 
       {summary ? (
         <WorkoutSummary

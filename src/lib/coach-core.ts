@@ -229,6 +229,8 @@ export interface OutboxData {
   /** Najwyżej 1 stan na sesję — nowszy zastępuje starszy. */
   snapshots: Record<string, Snapshot>;
   decisions: Decision[];
+  /** Wiadomości czatu (API §7): oczekujące i nieudane (do dymka „Nie wysłano"). */
+  chat: ChatOutboxItem[];
 }
 export interface KeyValueStore {
   get(): string | null;
@@ -261,7 +263,9 @@ export class CoachOutbox {
     private store: KeyValueStore,
     private send: Transport,
     private onResponse: (sessionId: string, json: unknown) => void = () => {},
-    private onConflict: (id: string) => void = () => {}
+    private onConflict: (id: string) => void = () => {},
+    private onChat: (item: ChatOutboxItem, status: number, json: unknown) => void = () => {},
+    private now: () => number = Date.now
   ) {
     this.data = CoachOutbox.load(store);
   }
@@ -269,11 +273,13 @@ export class CoachOutbox {
   static load(store: KeyValueStore): OutboxData {
     try {
       const d = JSON.parse(store.get() ?? '') as OutboxData;
-      if (d && typeof d.rev === 'number' && d.snapshots && Array.isArray(d.decisions)) return d;
+      if (d && typeof d.rev === 'number' && d.snapshots && Array.isArray(d.decisions)) {
+        return { ...d, chat: Array.isArray(d.chat) ? d.chat : [] };
+      }
     } catch {
       /* pusty albo uszkodzony — zaczynamy od nowa */
     }
-    return { rev: 0, snapshots: {}, decisions: [] };
+    return { rev: 0, snapshots: {}, decisions: [], chat: [] };
   }
 
   private save() {
@@ -304,8 +310,39 @@ export class CoachOutbox {
     this.save();
   }
 
+  /**
+   * Nowa wiadomość czatu: `clientId` nadany już teraz, przed pierwszą próbą (K41).
+   * null = kolejka pełna (5 oczekujących). Nieudane wypadają od najstarszych.
+   */
+  addChat(text: string, sessionId: string | null, clientId: string): ChatOutboxItem | null {
+    if (this.data.chat.filter((x) => !x.failed).length >= CHAT_OUTBOX_MAX) return null;
+    const item: ChatOutboxItem = { kind: 'chat', clientId, text: text.trim(), sentAt: this.now(), sessionId };
+    const chat = [...this.data.chat, item];
+    while (chat.length > CHAT_OUTBOX_MAX) chat.splice(chat.findIndex((x) => x.failed), 1);
+    this.data.chat = chat;
+    this.save();
+    return item;
+  }
+
+  /** „Ponów": ten sam `clientId` (idempotencja), nowy czas ważności. */
+  retryChat(clientId: string) {
+    this.data.chat = this.data.chat.map((x) =>
+      x.clientId === clientId ? { kind: 'chat', clientId, text: x.text, sentAt: this.now(), sessionId: x.sessionId } : x
+    );
+    this.save();
+  }
+
+  clearChat() {
+    this.data.chat = [];
+    this.save();
+  }
+
   isEmpty(): boolean {
-    return Object.keys(this.data.snapshots).length === 0 && this.data.decisions.length === 0;
+    return (
+      Object.keys(this.data.snapshots).length === 0 &&
+      this.data.decisions.length === 0 &&
+      !this.data.chat.some((x) => !x.failed)
+    );
   }
 
   /** Wysyła wszystko po kolei (snapshoty rosnąco po rev, potem decyzje); przy błędzie przerywa i podaje odstęp ponowienia. */
@@ -338,11 +375,33 @@ export class CoachOutbox {
         this.save();
         if (res.status === 409) this.onConflict(d.id);
       }
+      for (const item of this.data.chat.filter((x) => !x.failed)) {
+        if (this.now() - item.sentAt > CHAT_TTL_MS) {
+          this.failChat(item, 'expired');
+          continue;
+        }
+        const { kind: _kind, failed: _failed, ...body } = item;
+        const res = await this.send('POST', '/v1/chat', body);
+        const offline = res.status === 503 && (res.json as { error?: string } | null)?.error === 'trainer_offline';
+        if (offline) this.failChat(item, 'offline');
+        else if (res.status >= 200 && res.status < 300) {
+          this.data.chat = this.data.chat.filter((x) => x.clientId !== item.clientId);
+          this.save();
+        } else if (TERMINAL.has(res.status)) this.failChat(item, 'rejected');
+        this.onChat(item, res.status, res.json);
+        // Sieć, 401, 403, 429, 5xx (poza trainer_offline) → ponowienie z tym samym clientId.
+        if (!offline && !this.settle(res.status)) return this.retry(res.status);
+      }
     } catch {
       return this.retry(0);
     }
     this.attempt = 0;
     return this.isEmpty() ? { state: 'sent' } : this.run();
+  }
+
+  private failChat(item: ChatOutboxItem, failed: ChatFailure) {
+    this.data.chat = this.data.chat.map((x) => (x.clientId === item.clientId ? { ...x, failed } : x));
+    this.save();
   }
 
   /** true = element zamknięty (2xx albo błąd końcowy). */
@@ -355,4 +414,123 @@ export class CoachOutbox {
     this.attempt += 1;
     return { state: 'retry', delayMs, authError: status === 401 || status === 403 };
   }
+}
+
+// ---------- czat (API §7, D-016) ----------
+
+export const CHAT_KEY = 'panda-coach-chat';
+export const CHAT_MAX_LEN = 280;
+export const CHAT_KEEP = 50;
+export const CHAT_OUTBOX_MAX = 5;
+export const CHAT_TTL_MS = 10 * 60_000;
+export const CHAT_OPEN_POLL_MS = 3_000;
+
+export interface ChatMessage {
+  seq: number;
+  from: 'user' | 'coach';
+  text: string;
+  createdAt: number;
+  clientId?: string;
+  sessionId?: string | null;
+  replyTo?: number;
+}
+export type ChatFailure = 'offline' | 'expired' | 'rejected';
+export interface ChatOutboxItem {
+  kind: 'chat';
+  clientId: string;
+  text: string;
+  sentAt: number;
+  sessionId: string | null;
+  failed?: ChatFailure;
+}
+export interface ChatStore {
+  lastReadSeq: number;
+  messages: ChatMessage[];
+}
+export interface TrainerPresence {
+  online: boolean;
+  seenAt: number | null;
+}
+
+/** `cu_` + 16 znaków base36 z kryptograficznego RNG (API §7). */
+export function newClientId(random: (n: number) => Uint8Array): string {
+  return 'cu_' + Array.from(random(16), (b) => (b % 36).toString(36)).join('');
+}
+
+/** Znaki odrzucane przez odbiornik: C0 poza \n, DEL, bidi U+202A–202E i U+2066–2069. */
+// eslint-disable-next-line no-control-regex
+const FORBIDDEN = /[\u0000-\u0009\u000B-\u001F\u007F\u202A-\u202E\u2066-\u2069]/;
+
+/** Długość w punktach kodowych (jak w odbiorniku), po `trim`. */
+export function chatLength(text: string): number {
+  return [...text.trim()].length;
+}
+
+export function isValidChatText(text: string): boolean {
+  const n = chatLength(text);
+  return n >= 1 && n <= CHAT_MAX_LEN && !FORBIDDEN.test(text.trim());
+}
+
+/** Wklejony tekst bez znaków, których odbiornik i tak nie przyjmie. */
+export function cleanChatInput(text: string): string {
+  return text.replace(new RegExp(FORBIDDEN.source, 'g'), '');
+}
+
+const RED_FLAGS = [
+  /klat(ce|k)/, // ból / ucisk w klatce
+  /duszn|dusz[eę] si/,
+  /zawrot/,
+  /\b(o|ze)?mdl/, // mdleję, omdlenie, zemdlałem (nie „mdłości")
+  /ko[lł]atani/,
+  /(brak|z[lł]apa[cć]) (tchu|oddechu)/,
+  /ciemno przed oczami/,
+];
+
+/** Objaw alarmowy w tekście użytkownika → lokalna ramka „112" (K42), niezależnie od trenera. */
+export function redFlagHint(text: string): boolean {
+  const t = text.toLowerCase();
+  return RED_FLAGS.some((r) => r.test(t));
+}
+
+/** Scala wątek po `seq` (bez duplikatów, rosnąco), zostawia najnowsze `keep`. */
+export function mergeChat(current: ChatMessage[], incoming: ChatMessage[], keep = CHAT_KEEP): ChatMessage[] {
+  const bySeq = new Map<number, ChatMessage>();
+  for (const m of [...current, ...incoming]) {
+    if (m && Number.isInteger(m.seq) && typeof m.text === 'string' && (m.from === 'user' || m.from === 'coach')) bySeq.set(m.seq, m);
+  }
+  return [...bySeq.values()].sort((a, b) => a.seq - b.seq).slice(-keep);
+}
+
+export function lastSeqOf(messages: ChatMessage[]): number {
+  return messages.reduce((n, m) => Math.max(n, m.seq), 0);
+}
+
+/** Nieprzeczytane = wiadomości trenera z `seq` > `lastReadSeq` (K39). */
+export function unreadCount(store: ChatStore): number {
+  return store.messages.filter((m) => m.from === 'coach' && m.seq > store.lastReadSeq).length;
+}
+
+export function loadChatStore(raw: string | null): ChatStore {
+  try {
+    const d = JSON.parse(raw ?? '') as ChatStore;
+    if (d && Number.isInteger(d.lastReadSeq) && Array.isArray(d.messages)) {
+      return { lastReadSeq: d.lastReadSeq, messages: mergeChat([], d.messages) };
+    }
+  } catch {
+    /* pusty albo uszkodzony */
+  }
+  return { lastReadSeq: 0, messages: [] };
+}
+
+/** Odpowiedź `GET /v1/chat` → wiadomości i obecność trenera (null = kształt nieznany). */
+export function parseChatResponse(json: unknown): { messages: ChatMessage[]; trainer: TrainerPresence } | null {
+  const j = json as { messages?: unknown; trainer?: { online?: unknown; seenAt?: unknown } } | null;
+  if (!j || !Array.isArray(j.messages)) return null;
+  return {
+    messages: mergeChat([], j.messages as ChatMessage[]),
+    trainer: {
+      online: j.trainer?.online === true,
+      seenAt: typeof j.trainer?.seenAt === 'number' ? j.trainer.seenAt : null,
+    },
+  };
 }

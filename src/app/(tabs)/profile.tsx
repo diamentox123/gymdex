@@ -12,6 +12,8 @@ import { Text, Card, Divider, Button } from '@/components/ui';
 import { Icon } from '@/components/Icon';
 import { OptionRow } from '@/components/OptionRow';
 import { CoachSettings } from '@/components/CoachSettings';
+import { CoachChatFab } from '@/components/CoachChat';
+import { refreshCoachChat } from '@/lib/coach-sync';
 import { useTheme, Spacing, Radius } from '@/theme';
 import { useSettings } from '@/store/settings';
 import { useSoundPrefs } from '@/store/sound-prefs';
@@ -51,6 +53,7 @@ export default function ProfileTab() {
     useCallback(() => {
       setMeasurements(getBodyMeasurements());
       setSummary(dataSummary());
+      refreshCoachChat(); // czat bez treningu: jedno pobranie przy wejściu (K39)
     }, [])
   );
 
@@ -165,7 +168,9 @@ export default function ProfileTab() {
   };
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: Spacing.lg, paddingBottom: Spacing.xxl }}>
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+    {/* Odstęp na dole: przycisk czatu nie zasłania ostatnich pozycji. */}
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: Spacing.lg, paddingBottom: Spacing.xxl + 72 }}>
       {/* Podsumowanie konta */}
       <Card>
         <View style={styles.summaryRow}>
@@ -368,6 +373,8 @@ export default function ProfileTab() {
         </Text>
       ) : null}
     </ScrollView>
+    <CoachChatFab />
+    </View>
   );
 }
 
