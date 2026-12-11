@@ -29,9 +29,18 @@ Dlaczego regularnie: dane są tylko w telefonie, w pamięci Safari. Usunięcie i
 
 ## 4. Dobrze wiedzieć
 
-- **Nowa wersja** aplikacji pobiera się sama w tle — pojawi się przy **następnym** otwarciu.
+- **Nowa wersja** aplikacji pobiera się sama w tle i od razu zastępuje starą w pamięci podręcznej, ale otwarty ekran działa dalej na starej wersji — nowa pojawi się przy **następnym** otwarciu (albo po odświeżeniu).
+- **Przerwany trening wraca.** Trwający trening zapisuje się w telefonie po każdej zmianie. Gdy iPhone zamknie aplikację w tle, po ponownym otwarciu zobaczysz „Trening w toku” i wrócisz do niego.
+- **Komunikat o błędzie zapisu** na górze ekranu: gdy pamięć telefonu odmówi zapisu, aplikacja ponawia go sama — wtedy od razu zrób eksport kopii. Gdy nie uda się wczytać danych, aplikacja nic nie zapisuje (żeby ich nie nadpisać) — zamknij ją i otwórz ponownie.
+- **Profil → Dane** pokazuje, czy Safari przyznało pamięć trwałą (dane nie znikną przy braku miejsca).
 - **Dźwięk końca przerwy** zadziała po pierwszym dotknięciu ekranu w trakcie treningu (tak działa Safari). Przełącznik wyciszenia iPhone'a może go wyciszyć.
 - **Wibracji nie ma** — Safari na iPhonie ich nie obsługuje.
 - **Powiadomienia** o końcu przerwy pokazują się tylko w aplikacji, nie na zablokowanym ekranie.
 - Ekran nie gaśnie w trakcie treningu (jeśli iOS na to pozwala).
 - Przed zamknięciem aplikacji po treningu odczekaj chwilę na ekranie podsumowania — zapis trwa ok. 2 sekund.
+
+## 5. Publikacja nowej wersji (dla właściciela)
+
+1. Wypchnij zmiany na gałąź `master` (`git push`). GitHub Actions („Deploy PWA”) sprawdza typy, uruchamia testy, buduje aplikację i publikuje ją na gałęzi `gh-pages`.
+2. **Raz, przy pierwszej publikacji:** w repozytorium na GitHubie **Settings → Pages → Build and deployment → Source: Deploy from a branch → Branch: `gh-pages`, folder `/ (root)` → Save**.
+3. Po ok. 1–2 minutach nowa wersja jest pod adresem aplikacji.

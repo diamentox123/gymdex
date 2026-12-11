@@ -14,7 +14,7 @@ Całość jest offline-first: brak serwera i kont, dane tylko na urządzeniu w S
 | Ekrany i trasy | `src/app/` (expo-router, pliki = trasy) | `(tabs)` = 5 zakładek; `workout/active` = trening na żywo; `routine/`, `exercise/`, `measurement/` = formularze modalne |
 | UI | `src/components/` | wspólne prymitywy (`ui.tsx`), wykresy, wiersze serii treningu |
 | Motyw | `src/theme/` | kolory jasny/ciemny, odstępy, promienie — `useTheme()` |
-| Stan | `src/store/` (zustand) | `workout.ts` = aktywna sesja w pamięci (do DB dopiero przy „Zakończ”); `settings.ts` = ustawienia z tabeli `settings` |
+| Stan | `src/store/` (zustand) | `workout.ts` = aktywna sesja (do DB dopiero przy „Zakończ”; po każdej zmianie szkic przez zustand `persist` → `lib/draft-storage`: AsyncStorage natywnie, localStorage na web); `settings.ts` = ustawienia z tabeli `settings` |
 | Dane | `src/db/` | schemat drizzle, tworzenie/migracje tabel, repozytoria zapytań, kopia zapasowa |
 | Logika czysta | `src/lib/*.ts` | obliczenia (1RM, talerze, progresja, osiągnięcia, strength score), formatowanie, walidacja kopii — pokryte testami |
 | Integracje platformy | `src/lib/` + warianty `.web.ts` | dźwięk, powiadomienia, haptyka, wake lock, pliki kopii |
@@ -28,7 +28,8 @@ Wspólne dla obu: `schema.ts` (drizzle), `bootstrap.ts` (DDL, migracje, seed ćw
 - **Natywnie** — `client.ts`: `expo-sqlite` (`openDatabaseSync`) + `drizzle-orm/expo-sqlite`. Plik bazy w sandboxie aplikacji.
 - **Web** — `client.web.ts`: **sql.js** (SQLite w WASM, w pamięci, synchroniczny) + `drizzle-orm/sql-js`.
   - `web/sqljs-adapter.ts` udaje podzbiór API `SQLiteDatabase` z expo-sqlite (`execSync`, `runSync`, `getFirstSync`, `prepareSync`), więc `backup.ts` i `bootstrap.ts` działają bez zmian.
-  - `web/persistence.ts` zapisuje **cały plik bazy** (`db.export()`) do IndexedDB: autozapis ok. 1,5 s po zmianie (wykrywanej przez `total_changes()`), oraz przy `visibilitychange`/`pagehide`. Przy starcie wczytuje bajty z IndexedDB. Prosi o `navigator.storage.persist()`.
+  - `web/persistence.ts` zapisuje **cały plik bazy** (`db.export()`) do IndexedDB: autozapis ok. 1,5 s po zmianie (wykrywanej przez `total_changes()`), oraz przy `visibilitychange`/`pagehide`. Przy starcie wczytuje bajty z IndexedDB (`openPersistentDb`). Prosi o `navigator.storage.persist()`.
+  - Ochrona danych: błąd **odczytu** IDB → pusta baza **bez autozapisu** (nie nadpisze klucza `main`) i baner w UI; nieudany **zapis** → flaga `dirty` (bo `export()` zeruje `total_changes()`), ponowienie co interwał i baner. Stan dla UI: `web/storage-status.ts` (`useStorageStatus`, baner `components/StorageBanner.tsx`, pamięć trwała w Profilu).
   - Dlaczego nie expo-sqlite web: wymaga SharedArrayBuffer → nagłówków COOP/COEP, których GitHub Pages nie daje. Decyzja **D-001**.
   - sql.js ładowany jest tagiem `<script>` z `${EXPO_BASE_URL}/sqljs/` (jego bundle wymaga `fs`/`path`, których Metro nie ma). Pliki kopiuje `scripts/copy-sqljs.mjs` (postinstall i build) do `public/sqljs/` — katalog w `.gitignore`.
 
@@ -50,7 +51,7 @@ Zasada: **natywne ścieżki bez zmian**, wariant webowy w pliku obok z sufiksem 
 - `app.json` → `web.output: "single"` (SPA, jeden `index.html`). `app.config.js` ustawia `experiments.baseUrl` z env `PWA_BASE_URL`.
 - `scripts/build-web.mjs [base]` — czyści `dist/`, kopiuje sql.js, `expo export -p web`, potem `pwa-postbuild.mjs`.
 - `scripts/pwa-postbuild.mjs` — wstrzykuje do `index.html` meta iOS (standalone, status bar, safe area), manifest, `apple-touch-icon`, rejestrację SW; tworzy `404.html` (= `index.html`, fallback SPA na GitHub Pages) i `.nojekyll` (inaczej Pages pomija katalog `_expo`); generuje `sw.js` z `sw-template.js`.
-- **Service worker** (`scripts/sw-template.js`): precache wszystkich plików z `dist`, cache `panda-<hash treści>`; cache-first; nawigacje → `index.html` z cache (głębokie linki offline). Stare cache kasowane w `activate`. Nowa wersja instaluje się w tle i **działa od następnego uruchomienia**. Zapytania do innych domen (zdjęcia ćwiczeń z GitHuba) idą mimo SW — tylko online.
+- **Service worker** (`scripts/sw-template.js`): precache wszystkich plików z `dist`, cache `panda-<hash treści>`; cache-first; nawigacje → `index.html` z cache (głębokie linki offline). Stare cache kasowane w `activate`. Nowa wersja instaluje się w tle i od razu się aktywuje (`skipWaiting` + `clients.claim`), ale otwarta strona dalej wykonuje stary bundle — nowy kod **działa od następnego uruchomienia/odświeżenia**. Celowo: na iOS PWA rzadko zamyka wszystkie okna, więc bez `skipWaiting` aktualizacja mogłaby czekać bardzo długo. Koszt: stara strona offline nie doczyta zasobu, którego nie załadowała wcześniej (dziś jeden bundle, 0 `import()`). Zapytania do innych domen (zdjęcia ćwiczeń z GitHuba) idą mimo SW — tylko online.
 - Ikony: `assets/pwa/icon.svg` → `node scripts/gen-pwa-icons.mjs` (renderuje Playwrightem) → `public/icons/`.
 - Manifest: `public/manifest.webmanifest` (ścieżki względne, działa pod dowolną bazą).
 
@@ -73,7 +74,8 @@ vitest (`vitest.config.ts`), środowisko node, bez renderowania komponentów:
 
 - `src/lib/*.test.ts` — logika czysta.
 - `src/db/backup.test.ts` — import/eksport kopii na prawdziwym SQLite (sql.js podstawiony za `./client`): nadpisanie, round-trip, odrzucenie złej kopii bez zmian, rollback, CSV. Fikstura `__fixtures__/backup-sample.ts` jest syntetyczna i odwzorowuje format prawdziwej kopii.
-- `src/db/web/web-db.test.ts` — adapter sql.js i zapis do IndexedDB (`fake-indexeddb`).
+- `src/db/web/web-db.test.ts` — adapter sql.js, zapis do IndexedDB (`fake-indexeddb`), błąd odczytu bez nadpisania, flaga `dirty` i ponawianie zapisu.
+- `src/store/workout-draft.test.ts` — szkic treningu przetrwa „restart” (`vi.resetModules`), repo i magazyn zamockowane.
 
 ## Konwencje
 
@@ -87,7 +89,8 @@ vitest (`vitest.config.ts`), środowisko node, bez renderowania komponentów:
 - **Git Bash zamienia ścieżki** typu `/gymdex` w argumentach i zmiennych środowiskowych na `C:/Program Files/Git/gymdex`. Dlatego build idzie przez skrypt Node; przy wołaniu z Git Bash używaj `MSYS_NO_PATHCONV=1`.
 - **CRLF**: repo ma pliki z CRLF (np. `app.json`). Skrypty edytujące pliki muszą zachować końce linii.
 - **Pierwsze uruchomienie po wdrożeniu** pokazuje jeszcze starą wersję (cache-first) — to zamierzone.
-- **Trening na żywo jest tylko w pamięci** (`store/workout.ts`) aż do „Zakończ”. Zamknięcie aplikacji przez system w trakcie treningu go gubi (natywnie i na web).
+- **`import.meta` w bundlu web = biały ekran** (skrypt nie jest modułem). `zustand/middleware` jest dlatego kierowany w `metro.config.js` na build CommonJS; nowa zależność z ESM i `import.meta` wymaga tego samego. Sprawdzenie: `grep -c import.meta dist/_expo/static/js/web/*.js` → 0.
+- **Szkic treningu** (`panda-workout-draft`) jest poza SQLite — nie trafia do kopii JSON. Zmiana kształtu `WorkoutState` = podbicie `version` w `persist` (i ewentualnie `migrate`).
 - **Safari może skasować dane witryny** (brak miejsca, czyszczenie danych, usunięcie ikony). Jedyne zabezpieczenie: regularny eksport kopii.
 - Ostatnie ~1,5 s zmian może nie trafić do IndexedDB, jeśli strona zostanie zabita bez `visibilitychange`.
 - Na webie pola `TextInput` w wierszu potrzebują `minWidth: 0`, inaczej rozpychają wiersz (szerokość wewnętrzna `<input>`).
