@@ -1,7 +1,7 @@
 ---
 kod: D-017
 tytul: RIR: pole opcjonalne, w UI 0–4 (4 = 4+), odbiornik przyjmuje całkowite 0–10
-status: proponowana
+status: przyjeta
 data: 2026-12-11
 autor: architekt
 ---
