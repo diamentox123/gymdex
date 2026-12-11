@@ -353,7 +353,9 @@ function onChatResult(_item: ChatOutboxItem, status: number, json: unknown) {
   if (status >= 200 && status < 300 && j?.message) {
     setChatStore(mergeChat(useChat.getState().store.messages, [j.message]));
   }
-  if (j?.trainer && typeof j.trainer.online === 'boolean') useChat.setState({ trainer: j.trainer });
+  // „online” pokazuje wyłącznie GET /v1/chat z trainer.online === true; POST może tylko zgasić obecność.
+  if (j?.trainer?.online === false) useChat.setState({ trainer: j.trainer });
+  if (status === 404) useChat.setState({ trainer: null });
   if (status === 503 && j?.error === 'trainer_offline') {
     useChat.setState({ trainer: { online: false, seenAt: useChat.getState().trainer?.seenAt ?? null } });
   }
@@ -373,13 +375,17 @@ async function pollChat() {
       const since = lastSeqOf(useChat.getState().store.messages);
       const res = await request(cfg, 'GET', `/v1/chat?since=${since}`);
       const parsed = res.status === 200 ? parseChatResponse(res.json) : null;
-      if (!parsed) return;
+      // 404 (odbiornik bez czatu), 401, 5xx, zła odpowiedź → czat niedostępny, nie „online”.
+      if (!parsed) {
+        if (res.status !== 429) useChat.setState({ trainer: null });
+        return;
+      }
       useChat.setState({ trainer: parsed.trainer });
       if (parsed.messages.length) setChatStore(mergeChat(useChat.getState().store.messages, parsed.messages));
       if (!(res.json as { truncated?: boolean }).truncated) return;
     }
   } catch {
-    /* brak połączenia — następny cykl */
+    useChat.setState({ trainer: null }); // brak połączenia → czat niedostępny; następny cykl
   } finally {
     chatInFlight = false;
   }

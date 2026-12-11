@@ -383,14 +383,16 @@ export class CoachOutbox {
         const { kind: _kind, failed: _failed, ...body } = item;
         const res = await this.send('POST', '/v1/chat', body);
         const offline = res.status === 503 && (res.json as { error?: string } | null)?.error === 'trainer_offline';
+        // 404 = odbiornik bez trasy czatu (starsza wersja na PC) — wiadomość czeka w kolejce do TTL.
+        const missing = res.status === 404;
         if (offline) this.failChat(item, 'offline');
         else if (res.status >= 200 && res.status < 300) {
           this.data.chat = this.data.chat.filter((x) => x.clientId !== item.clientId);
           this.save();
-        } else if (TERMINAL.has(res.status)) this.failChat(item, 'rejected');
+        } else if (TERMINAL.has(res.status) && !missing) this.failChat(item, 'rejected');
         this.onChat(item, res.status, res.json);
-        // Sieć, 401, 403, 429, 5xx (poza trainer_offline) → ponowienie z tym samym clientId.
-        if (!offline && !this.settle(res.status)) return this.retry(res.status);
+        // Sieć, 401, 403, 404, 429, 5xx (poza trainer_offline) → ponowienie z tym samym clientId.
+        if (!offline && (missing || !this.settle(res.status))) return this.retry(res.status);
       }
     } catch {
       return this.retry(0);

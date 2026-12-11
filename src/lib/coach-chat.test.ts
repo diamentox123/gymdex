@@ -109,6 +109,17 @@ describe('czat — outbox (K41)', () => {
     expect(new Set(sent)).toEqual(new Set(['cu_cccccccccccccccc']));
   });
 
+  it('404 (odbiornik bez /v1/chat) → wiadomość czeka w kolejce i jest ponawiana, potem „expired”', async () => {
+    let t = 1_000;
+    const ob = new CoachOutbox(memStore(), async () => ({ status: 404, json: { error: 'not_found' } }), undefined, undefined, undefined, () => t);
+    ob.addChat('Słaby dzień', null, 'cu_dddddddddddddddd');
+    expect((await ob.flush()).state).toBe('retry');
+    expect(ob.pending.chat[0].failed).toBeUndefined();
+    t += CHAT_TTL_MS + 1;
+    await ob.flush();
+    expect(ob.pending.chat[0].failed).toBe('expired');
+  });
+
   it('najwyżej 5 oczekujących; błąd końcowy (422) → „rejected”', async () => {
     const ob = new CoachOutbox(memStore(), async () => ({ status: 422, json: { error: 'invalid' } }));
     for (let i = 0; i < 5; i++) expect(ob.addChat(`m${i}`, null, `cu_${i}0000000`)).not.toBeNull();

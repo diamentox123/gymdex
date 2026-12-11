@@ -39,7 +39,6 @@ export default function ActiveWorkout() {
   const startedAt = useWorkout((s) => s.startedAt);
   const routineId = useWorkout((s) => s.routineId);
   const exercises = useWorkout((s) => s.exercises);
-  const restActive = useWorkout((s) => s.rest.active);
   const startEmpty = useWorkout((s) => s.startEmpty);
   const startFromRoutine = useWorkout((s) => s.startFromRoutine);
   const cancel = useWorkout((s) => s.cancel);
@@ -114,6 +113,14 @@ export default function ActiveWorkout() {
 
   const openPicker = () => router.push('/exercise/picker');
 
+  // Wyjście z ekranu treningu. PWA uruchomiona z ekranu początkowego (iOS standalone) albo
+  // odświeżona na /workout/active nie ma historii — router.back() nic by nie zrobił,
+  // więc wtedy przejdź do zakładki głównej (karta „Wróć do treningu”).
+  const leave = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  };
+
   const finishWorkout = () => {
     if (!hasCompletedSets(exercises)) {
       // Pusty trening (bez ćwiczeń) nie da się „zaznaczyć serii" — zaproponuj
@@ -127,7 +134,7 @@ export default function ActiveWorkout() {
             onPress: () => {
               closingRef.current = true;
               cancel();
-              router.back();
+              leave();
             },
           },
         ]);
@@ -163,7 +170,7 @@ export default function ActiveWorkout() {
   // Na ekranie głównym jest karta „Wróć do treningu", więc nic nie ginie.
   const minimize = () => {
     closingRef.current = true;
-    router.back();
+    leave();
   };
 
   const confirmCancel = () => {
@@ -175,7 +182,7 @@ export default function ActiveWorkout() {
         onPress: () => {
           closingRef.current = true;
           cancel();
-          router.back();
+          leave();
         },
       },
     ]);
@@ -185,7 +192,7 @@ export default function ActiveWorkout() {
     closingRef.current = true;
     setSummary(null);
     cancel();
-    router.back();
+    leave();
   };
 
   // Przechwyć wyjście z ekranu (gest wstecz, sprzętowy przycisk Androida,
@@ -210,7 +217,13 @@ export default function ActiveWorkout() {
     <View style={[styles.container, { backgroundColor: c.bg, paddingTop: insets.top }]}>
       {/* Górny pasek */}
       <View style={styles.topBar}>
-        <Pressable onPress={minimize} hitSlop={8} style={styles.iconBtn}>
+        <Pressable
+          onPress={minimize}
+          hitSlop={8}
+          style={styles.iconBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Zminimalizuj trening"
+        >
           <Icon name="chevron-down" size={28} color={c.textSecondary} />
         </Pressable>
         <View style={styles.timerWrap}>
@@ -219,11 +232,15 @@ export default function ActiveWorkout() {
             {formatDuration(elapsed)}
           </Text>
         </View>
-        <Pressable onPress={finishWorkout} style={[styles.finishBtn, { backgroundColor: c.primary }]} hitSlop={8}>
-          <Text variant="label" weight="800" color={c.onPrimary}>
-            Zakończ
-          </Text>
-        </Pressable>
+        <View style={styles.topActions}>
+          {/* Czat z trenerem (K39) w górnym pasku — jako pływający przycisk zasłaniał ✓ serii. */}
+          <CoachChatFab variant="header" />
+          <Pressable onPress={finishWorkout} style={[styles.finishBtn, { backgroundColor: c.primary }]} hitSlop={8}>
+            <Text variant="label" weight="800" color={c.onPrimary}>
+              Zakończ
+            </Text>
+          </Pressable>
+        </View>
       </View>
 
       {/* Nazwa treningu */}
@@ -290,8 +307,6 @@ export default function ActiveWorkout() {
       </ScrollView>
 
       <RestTimerBar />
-      {/* Czat z trenerem (K39): nad paskiem przerwy, gdy ten jest widoczny. */}
-      <CoachChatFab bottom={restActive ? 104 : Spacing.lg} />
 
       {summary ? (
         <WorkoutSummary
@@ -351,6 +366,7 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.sm,
   },
   iconBtn: { padding: Spacing.xs },
+  topActions: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   timerWrap: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
   finishBtn: {
     paddingHorizontal: Spacing.lg,

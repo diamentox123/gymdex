@@ -43,14 +43,25 @@ if (!html.includes('rel="manifest"')) {
   ].join('\n    ');
   // Aktualizacja na iOS standalone: sw.js zawsze z sieci (updateViaCache 'none'), update() przy
   // starcie i przy powrocie do aplikacji, a po przejęciu przez nowy SW jednorazowy reload
-  // (szkic treningu jest w zustand persist, D-002 — nic nie ginie).
+  // (szkic treningu jest w zustand persist, D-002 — nic nie ginie). W trakcie treningu
+  // (szkic panda-workout-draft z active) reload czeka, aż trening się skończy — co 3 s
+  // sprawdza szkic; zamknięcie aplikacji wcześniej = nowa wersja przy zimnym starcie.
   const register = `<script>
     if ('serviceWorker' in navigator) {
       var sw = navigator.serviceWorker, hadController = !!sw.controller, reloaded = false;
+      var workoutActive = function () {
+        try {
+          var d = JSON.parse(localStorage.getItem('panda-workout-draft') || 'null');
+          return !!(d && d.state && d.state.active);
+        } catch (e) { return false; }
+      };
       sw.addEventListener('controllerchange', function () {
         if (!hadController || reloaded) { hadController = true; return; }
         reloaded = true;
-        location.reload();
+        if (!workoutActive()) { location.reload(); return; }
+        var wait = setInterval(function () {
+          if (!workoutActive()) { clearInterval(wait); location.reload(); }
+        }, 3000);
       });
       sw.register('${base}/sw.js', { scope: '${base}/', updateViaCache: 'none' }).then(function (reg) {
         function check() { reg.update().catch(function () {}); }

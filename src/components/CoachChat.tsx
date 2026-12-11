@@ -67,8 +67,17 @@ function useKeyboardInset(): number {
   return inset;
 }
 
-/** Przycisk „Czat z trenerem AI”; `bottom` = odstęp od dołu ekranu (nad paskiem przerwy / zakładek). */
-export function CoachChatFab({ bottom = Spacing.lg }: { bottom?: number }) {
+/**
+ * Przycisk „Czat z trenerem AI”. `fab` = pływający w prawym dolnym rogu (`bottom` = odstęp od dołu
+ * ekranu); `header` = 44 pt w górnym pasku — na ekranie treningu, żeby nie zasłaniał ✓ serii (K39).
+ */
+export function CoachChatFab({
+  bottom = Spacing.lg,
+  variant = "fab",
+}: {
+  bottom?: number;
+  variant?: "fab" | "header";
+}) {
   const configured = useCoachConfigured();
   const unread = useCoachChatUnread();
   const insets = useSafeAreaInsets();
@@ -89,17 +98,28 @@ export function CoachChatFab({ bottom = Spacing.lg }: { bottom?: number }) {
         accessibilityRole="button"
         accessibilityLabel="Czat z trenerem AI"
         accessibilityHint={unread ? `Nieprzeczytane: ${unread}` : undefined}
-        style={({ pressed }) => [
-          styles.fab,
-          {
-            bottom: bottom + insets.bottom,
-            right: Spacing.lg + insets.right,
-            backgroundColor: c.primary,
-            opacity: pressed ? 0.85 : 1,
-          },
-        ]}
+        style={({ pressed }) =>
+          variant === "header"
+            ? [
+                styles.headerBtn,
+                { backgroundColor: c.surface, opacity: pressed ? 0.7 : 1 },
+              ]
+            : [
+                styles.fab,
+                {
+                  bottom: bottom + insets.bottom,
+                  right: Spacing.lg + insets.right,
+                  backgroundColor: c.primary,
+                  opacity: pressed ? 0.85 : 1,
+                },
+              ]
+        }
       >
-        <Icon name="chatbubbles" size={26} color={c.onPrimary} />
+        <Icon
+          name="chatbubbles"
+          size={variant === "header" ? 22 : 26}
+          color={variant === "header" ? c.primary : c.onPrimary}
+        />
         {unread > 0 ? (
           <View
             style={[
@@ -129,7 +149,9 @@ function CoachChatSheet({ onClose }: { onClose: () => void }) {
   const input = useRef<TextInput>(null);
   const scroll = useRef<ScrollView>(null);
 
-  const offline = trainer?.online === false;
+  // „online” tylko po GET /v1/chat z trainer.online === true; brak odpowiedzi czatu = niedostępny.
+  const offline = trainer?.online !== true;
+  const unavailable = trainer === null;
   const length = chatLength(draft);
   const canSend = isValidChatText(draft) && !offline;
   const showFlag = flagged || redFlagHint(draft);
@@ -195,7 +217,9 @@ function CoachChatSheet({ onClose }: { onClose: () => void }) {
               ]}
             >
               <Text variant="label" color={c.textSecondary}>
-                Trener offline — czat działa, gdy trener prowadzi trening.
+                {unavailable
+                  ? "Czat niedostępny — trener offline. Spróbuj, gdy trener prowadzi trening."
+                  : "Trener offline — czat działa, gdy trener prowadzi trening."}
               </Text>
             </View>
           ) : null}
@@ -424,6 +448,13 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 4 },
     elevation: 6,
+  },
+  headerBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
   },
   badge: {
     position: "absolute",
