@@ -1,7 +1,7 @@
 ---
 kod: D-002
 tytul: Szkic treningu w zustand persist, poza SQLite
-status: proponowana
+status: przyjeta
 data: 2026-12-11
 autor: frontend
 ---
