@@ -2,7 +2,7 @@
 // - wstrzykuje do index.html manifest, ikony i meta iOS, rejestrację SW,
 // - generuje dist/sw.js z listą plików do precache i wersją (hash treści),
 // - 404.html (fallback SPA na GitHub Pages) i .nojekyll (katalog _expo).
-// Adres bazowy z env PWA_BASE_URL (np. „/gymdex”), domyślnie korzeń.
+// Adres bazowy z env PWA_BASE_URL (np. „/panda-strength”), domyślnie korzeń.
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';

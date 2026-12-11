@@ -60,7 +60,7 @@
     "typecheck": "tsc --noEmit",
     "postinstall": "node scripts/copy-sqljs.mjs",
     "build:web": "node scripts/build-web.mjs",
-    "build:pages": "node scripts/build-web.mjs /gymdex"
+    "build:pages": "node scripts/build-web.mjs /panda-strength"
   },
   "private": true
 }
