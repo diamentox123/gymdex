@@ -1,7 +1,7 @@
 ---
 kod: D-004
 tytul: Trener na żywo: HTTPS przez tailscale serve :8443 (tailnet only), CORS 1 origin
-status: proponowana
+status: przyjeta
 data: 2026-12-11
 autor: architekt
 ---
