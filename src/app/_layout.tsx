@@ -3,6 +3,7 @@
  * i konfiguruje nawigację (taby + ekrany modalne/stack).
  */
 import 'react-native-gesture-handler';
+import '@/lib/web-setup';
 import React, { useEffect, useState } from 'react';
 import { View, ActivityIndicator } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -10,7 +11,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Stack } from 'expo-router';
 
-import { getDb } from '@/db/client';
+import { initDb } from '@/db/client';
 import { useSettings } from '@/store/settings';
 import { AppThemeProvider, useTheme } from '@/theme';
 import { configureNotifications, ensureNotificationPermission } from '@/lib/notifications';
@@ -53,18 +54,19 @@ export default function RootLayout() {
   const themeMode = useSettings((s) => s.settings?.theme ?? 'system');
 
   useEffect(() => {
-    // Inicjalizacja DB jest synchroniczna (expo-sqlite sync API) — wykonujemy raz.
-    try {
-      getDb();
-      loadSettings();
-      // Powiadomienia o końcu odpoczynku (lokalne — działają w Expo Go).
-      configureNotifications();
-      ensureNotificationPermission();
-      // Wstępne załadowanie efektu dźwiękowego (by 1. odtworzenie nie lagowało).
-      warmUpSounds();
-    } finally {
-      setReady(true);
-    }
+    // Natywnie initDb() kończy się od razu (expo-sqlite sync); na webie ładuje
+    // silnik WASM i bazę z IndexedDB, dlatego czekamy na obietnicę.
+    initDb()
+      .then(() => {
+        loadSettings();
+        // Powiadomienia o końcu odpoczynku (lokalne — działają w Expo Go; web: no-op).
+        configureNotifications();
+        ensureNotificationPermission();
+        // Wstępne załadowanie efektu dźwiękowego (by 1. odtworzenie nie lagowało).
+        warmUpSounds();
+      })
+      .catch((err) => console.error('[db] inicjalizacja nie powiodła się', err))
+      .finally(() => setReady(true));
   }, [loadSettings]);
 
   if (!ready) {

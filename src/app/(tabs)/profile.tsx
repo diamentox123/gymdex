@@ -3,11 +3,10 @@
  * masa gryfa), pomiary ciała i eksport danych.
  */
 import React, { useState, useCallback } from 'react';
-import { ScrollView, View, Switch, Pressable, StyleSheet, Alert, Share } from 'react-native';
+import { ScrollView, View, Switch, Pressable, StyleSheet, Alert } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
-import * as DocumentPicker from 'expo-document-picker';
-import { File } from 'expo-file-system';
+import { pickBackupText, shareText } from '@/lib/backup-io';
 import dayjs from 'dayjs';
 import { Text, Card, Divider, Button } from '@/components/ui';
 import { Icon } from '@/components/Icon';
@@ -44,12 +43,8 @@ export default function ProfileTab() {
 
   const onExport = async () => {
     const data = JSON.stringify(exportData(), null, 2);
-    try {
-      await Clipboard.setStringAsync(data);
-      await Share.share({ message: data, title: 'Backup Panda Strength' });
-    } catch {
-      Alert.alert('Eksport', 'Dane skopiowano do schowka.');
-    }
+    const msg = await shareText(data, `panda-backup-${dayjs().format('YYYY-MM-DD')}.json`, 'Backup Panda Strength');
+    if (msg) Alert.alert('Eksport', msg);
   };
 
   const onExportCsv = async () => {
@@ -58,12 +53,8 @@ export default function ProfileTab() {
       Alert.alert('Eksport CSV', 'Brak ukończonych treningów do wyeksportowania.');
       return;
     }
-    try {
-      await Clipboard.setStringAsync(csv);
-      await Share.share({ message: csv, title: 'Historia treningów (CSV)' });
-    } catch {
-      Alert.alert('Eksport CSV', 'Historia skopiowana do schowka (CSV).');
-    }
+    const msg = await shareText(csv, `panda-treningi-${dayjs().format('YYYY-MM-DD')}.csv`, 'Historia treningów (CSV)');
+    if (msg) Alert.alert('Eksport CSV', msg);
   };
 
   // Wspólny krok: zwaliduj tekst JSON, pokaż dialog potwierdzenia i — po
@@ -127,12 +118,8 @@ export default function ProfileTab() {
   // dla dużych kopii niż wklejanie ze schowka.
   const onImportFile = async () => {
     try {
-      const res = await DocumentPicker.getDocumentAsync({
-        type: ['application/json', 'text/plain', '*/*'],
-        copyToCacheDirectory: true,
-      });
-      if (res.canceled || !res.assets?.[0]) return;
-      const text = await new File(res.assets[0].uri).text();
+      const text = await pickBackupText();
+      if (text == null) return;
       confirmAndImport(text, 'Wybrany plik jest pusty.');
     } catch (err) {
       Alert.alert('Import', err instanceof Error ? err.message : 'Nie udało się wczytać pliku.');
