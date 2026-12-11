@@ -20,6 +20,7 @@ Całość jest offline-first: brak serwera i kont, dane tylko na urządzeniu w S
 | Integracje platformy | `src/lib/` + warianty `.web.ts` | dźwięk, powiadomienia, haptyka, wake lock, pliki kopii |
 | Dane statyczne | `src/data/` | biblioteka ćwiczeń i opisy techniki (seed bazy) |
 | PWA | `public/`, `assets/pwa/`, `scripts/` | manifest, ikony, service worker, skrypty budowania |
+| Trener na żywo (planowane, T-1702) | `coach/` (odbiornik na PC) + `src/lib/coach-*.web.ts`, `CoachSuggestion.tsx`, `CoachSettings.tsx` | wysyłka trwającego treningu na PC przez Tailscale i propozycje trenera AI — spec `docs/spec.md`, API `docs/coach-api.md` |
 
 ## Warstwa danych — natywna vs web
 
@@ -54,6 +55,15 @@ Zasada: **natywne ścieżki bez zmian**, wariant webowy w pliku obok z sufiksem 
 - **Service worker** (`scripts/sw-template.js`): precache wszystkich plików z `dist`, cache `panda-<hash treści>`; cache-first; nawigacje → `index.html` z cache (głębokie linki offline). Stare cache kasowane w `activate`. Nowa wersja instaluje się w tle i od razu się aktywuje (`skipWaiting` + `clients.claim`), ale otwarta strona dalej wykonuje stary bundle — nowy kod **działa od następnego uruchomienia/odświeżenia**. Celowo: na iOS PWA rzadko zamyka wszystkie okna, więc bez `skipWaiting` aktualizacja mogłaby czekać bardzo długo. Koszt: stara strona offline nie doczyta zasobu, którego nie załadowała wcześniej (dziś jeden bundle, 0 `import()`). Zapytania do innych domen (zdjęcia ćwiczeń z GitHuba) idą mimo SW — tylko online.
 - Ikony: `assets/pwa/icon.svg` → `node scripts/gen-pwa-icons.mjs` (renderuje Playwrightem) → `public/icons/`.
 - Manifest: `public/manifest.webmanifest` (ścieżki względne, działa pod dowolną bazą).
+
+## Trener na żywo (planowane — `docs/spec.md`, `docs/coach-api.md`)
+
+- **Odbiornik `coach/`** — Node 22 tylko z modułów `node:` (zero zależności = zero łańcucha dostaw), słucha na `127.0.0.1:4780`; na zewnątrz wyłącznie przez `tailscale serve --https=8443` (tailnet only, osobny origin od HQ na 443). **Nigdy Funnel.** Nie jest częścią buildu PWA ani testów vitest (`node --test coach/`).
+- **Dane i sekret poza repo**: `%USERPROFILE%\.panda-coach\` (`.env` z samym SHA-256 klucza, `live/current.json`, `history/`, `suggestions/`, `logs/`). Pełny adres `*.ts.net` nie trafia do repo — właściciel wpisuje go w PWA.
+- **PWA**: tylko web (`coach-sync.web.ts`), natywny `coach-sync.ts` to pusty stub — Expo Go bez zmian. Wysyłka = pełny snapshot sesji z rosnącym `rev` (outbox w `localStorage` `panda-coach-outbox`, 1 stan na sesję), nie zdarzenia. `sessionId` liczony ze `startedAt`, więc kształt szkicu (D-002) się nie zmienia.
+- **Propozycje nigdy nie zmieniają danych same**: „Akceptuj” wpisuje ciężar i powtórzenia do serii, ale jej nie odhacza. Trener AI pisze propozycje tylko przez `coach/suggest.mjs`; odbiornik waliduje je ponownie.
+- Pułapka: klucz w `localStorage` widzi każda strona pod originem `diamentox123.github.io` (wszystkie repo Pages właściciela). Klucz i adres nie trafiają do kopii JSON.
+- Pułapka: service worker nie może cache’ować odpowiedzi z `ts.net` (dziś obce domeny idą mimo SW — tak ma zostać).
 
 ## Polecenia
 
