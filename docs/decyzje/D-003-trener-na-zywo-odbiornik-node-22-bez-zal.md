@@ -1,7 +1,7 @@
 ---
 kod: D-003
 tytul: Trener na żywo: odbiornik Node 22 bez zależności, 127.0.0.1:4780, autostart
-status: proponowana
+status: przyjeta
 data: 2026-12-11
 autor: architekt
 ---
