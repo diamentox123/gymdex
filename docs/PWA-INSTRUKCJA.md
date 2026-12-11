@@ -42,5 +42,5 @@ Dlaczego regularnie: dane są tylko w telefonie, w pamięci Safari. Usunięcie i
 ## 5. Publikacja nowej wersji (dla właściciela)
 
 1. Wypchnij zmiany na gałąź `master` (`git push`). GitHub Actions („Deploy PWA”) sprawdza typy, uruchamia testy, buduje aplikację i publikuje ją na gałęzi `gh-pages`.
-2. **Raz, przy pierwszej publikacji:** w repozytorium na GitHubie **Settings → Pages → Build and deployment → Source: Deploy from a branch → Branch: `gh-pages`, folder `/ (root)` → Save**.
+2. **Włączone 2026-12-11** (Settings → Pages → Source: Deploy from a branch → `gh-pages`, `/ (root)`). Przy nowym repo trzeba to ustawić raz, po pierwszym przebiegu Actions.
 3. Po ok. 1–2 minutach nowa wersja jest pod adresem aplikacji.
