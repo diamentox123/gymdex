@@ -15,7 +15,7 @@ $key = (& node (Join-Path $coach 'gen-key.mjs') --key-only).Trim()
 if ($LASTEXITCODE -ne 0 -or -not $key) { throw 'gen-key.mjs nie zadzialal (czy Node 22 jest w PATH?)' }
 
 # Login Tailscale tego PC -> PANDA_COACH_TS_LOGIN (iPhone jest na tym samym koncie).
-$ts = & tailscale status --json | ConvertFrom-Json
+$ts = (& tailscale status --json | Out-String) | ConvertFrom-Json
 $login = $ts.User."$($ts.Self.UserID)".LoginName
 if ($login) {
   $lines = @(Get-Content $envFile | Where-Object { $_ -notmatch '^#?\s*PANDA_COACH_TS_LOGIN=' })
@@ -69,7 +69,6 @@ if (Get-NetTCPConnection -LocalPort 4780 -State Listen -ErrorAction SilentlyCont
 
 # --- 4. Adres dla PWA (tylko na ekran) ---
 Step '4/4 Adres PC do wpisania w PWA'
-$dns = $ts.Self.DNSName.TrimEnd('.')
-Write-Host "https://${dns}:8443" -ForegroundColor Green
+& (Join-Path $coach 'show-address.ps1') -NoPause
 Write-Host "`nGotowe. Na iPhonie: Tailscale wlaczony, PWA -> Profil -> Trener na zywo -> adres + klucz -> Sprawdz polaczenie."
 Read-Host 'Enter, aby zamknac'
