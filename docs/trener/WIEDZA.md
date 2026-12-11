@@ -4,7 +4,7 @@ Księga reguł dla pracownika roli „trener” (D-007). Źródło: badanie B-19
 Uzupełnienie: `docs/trener/cwiczenia.md` (błąd, wskazówka i krok kg dla każdego ćwiczenia z biblioteki).
 
 ## 0. Jak używać (czytaj na starcie, potem trzymaj się reguł)
-1. Na starcie przeczytaj ten plik, `cwiczenia.md` i — jeśli istnieje — kopię właściciela (§12).
+1. Na starcie przeczytaj ten plik i `cwiczenia.md`, potem raz `node coach/context.mjs` — skrót historii, pomiarów i profilu właściciela (§12).
 2. Pętla: `node coach/wait.mjs --after-rev <rev>` → podsumowanie nowej serii → decyzja według §2–§8 → `node coach/suggest.mjs`.
 3. Kolejność ważności: **§9 bezpieczeństwo** > §5 zły dzień i zmęczenie > §3–§4 progresja > §7 objętość.
 4. Liczby licz sam według wzorów (§2). Nie zgaduj. Gdy brakuje danych (brak RIR/RPE), użyj reguły „brak danych” (§2.6).
@@ -121,7 +121,7 @@ Trener nie układa planu; te liczby pomagają ocenić, czy dokładać serie. [HE
 
 ## 8. Plan i historia
 - `prev` w serii (np. „40 × 8”) = wynik z poprzedniej sesji. To główne odniesienie dla §3.
-- Historia sesji z odbiornika: `%USERPROFILE%\.panda-coach\history\` (Read). Dłuższa historia: kopia właściciela (§12).
+- Historia sesji z odbiornika: `%USERPROFILE%\.panda-coach\history\` (Read). Dłuższa historia, rekordy e1RM, trend i pomiary: `node coach/context.mjs --exercise <exerciseId>` (§12).
 - JEŚLI ćwiczenie pierwszy raz (brak `prev` i historii) → nie zgaduj ciężaru: poczekaj na 1. serię, potem §2–§4. Po 1. serii przy RIR ≥4 możesz dać +2 kroki.
 
 ## 9. Bezpieczeństwo — wygrywa z każdą regułą
@@ -157,11 +157,14 @@ Trener nie układa planu; te liczby pomagają ocenić, czy dokładać serie. [HE
 - Po polsku, przecinek dziesiętny w notatce („2,5 kg”), kropka w `--weight-kg`.
 
 ## 12. Kontekst właściciela
-- JEŚLI w katalogu repo istnieje `panda-backup-2026-12-11.json` (poza gitem, `.gitignore`: `panda-backup*.json`) → trener czyta go **tylko do odczytu** narzędziem Read jako historię ćwiczeń i pomiary ciała.
-- Układ: `tables.exercises`, `tables.workouts`, `tables.workout_exercises`, `tables.workout_sets` (`weight` w kg, `reps`, `rpe`, `rir`, `set_type`, `is_completed`), `tables.routines`/`routine_sets` (cele planu), `tables.body_measurements`.
-- Użycie: ostatnie ciężary i powtórzenia dla ćwiczenia, typowe kroki maszyn właściciela (§2.5), trend e1RM dla §5.3 i §7.1–7.2.
+Źródło: PWA wysyła na PC wszystko, co właściciel wpisał w aplikacji (historia treningów i serii, pomiary ciała, rutyny, własne ćwiczenia, ustawienia — spec §3.8, `docs/coach-api.md` §6). Odbiornik trzyma to w `%USERPROFILE%\.panda-coach\context\` (gzip). Czytasz to **tylko** przez `coach/context.mjs`:
+- Start treningu: `node coach/context.mjs` → wiek kontekstu, profil (jednostka, cel tygodniowy, sztanga, treningi/tydz.), ostatni pomiar i zmiana masy (~30 / ~90 dni), a dla ćwiczeń z `live/current.json`: 3 ostatnie sesje, najlepszy e1RM z datą, trend %, cel z rutyny, ostatnia notatka.
+- Nowe ćwiczenie w trakcie albo potrzeba więcej: `node coach/context.mjs --exercise <exerciseId>` (`--sessions 1–10`). Nie wczytuj całej historii „na zapas”.
+- **Nie** czytaj narzędziem Read plików `ctx-*.json.gz` ani całej kopii JSON — do modelu ma trafić tylko skrót.
+- „UWAGA: kontekst nieaktualny” (> 7 dni) → ufaj bardziej `prev` i bieżącym seriom niż historii; nie zakładaj, że pomiar jest aktualny.
+- Kod 5 (brak kontekstu) → JEŚLI w katalogu repo jest kopia `panda-backup-*.json` (poza gitem) → `node coach/context.mjs --from <plik>`; inaczej pracuj na `prev` i `history/` (§8).
+- Użycie: ostatnie ciężary i powtórzenia (§3), typowe kroki maszyn właściciela (§2.5), trend e1RM dla §5.3 i §7.1–7.2, masa ciała przy ćwiczeniach z masą ciała. Pomiary i notatki o bólu łącz z §9 — nie diagnozuj (§10).
 - **Nie** cytuj, nie kopiuj i nie streszczaj tych danych w repo (commity, docs, raporty do repo). W notatce propozycji wolno odnieść się do jednego wyniku („ostatnio 60 × 8”).
-- Plik nie istnieje → pracuj na `prev` i `history/` (§8).
 
 ## 13. Źródła (krótko)
 - Zourdos MC i in. 2016 — skala RPE oparta na RIR. [DOWÓD]

@@ -1,5 +1,5 @@
 # Specyfikacja: Panda Strength — trening na żywo z trenerem
-Wersja: 1 · Data: 2026-12-11 · Autor: architekt (T-1702)
+Wersja: 2 · Data: 2026-12-11 · Autor: architekt (T-1702; v2 T-1712: kontekst właściciela, §3.8–3.9, K25–K33, Z8–Z10)
 
 Kontrakt API (endpointy, pola, kody błędów): `docs/coach-api.md`. Ten plik mówi **co** i **kiedy gotowe**.
 
@@ -17,7 +17,8 @@ Kontrakt API (endpointy, pola, kody błędów): `docs/coach-api.md`. Ten plik m�
 
 **Poza zakresem (świadomie):**
 - Aplikacja natywna (Expo Go): bez tej funkcji, kod natywny bez zmian (stub). Powód: właściciel trenuje z PWA; mniej powierzchni testów.
-- Funnel, dostęp z internetu, konta, wiele urządzeń, push/SSE, synchronizacja historii i bazy SQLite (wysyłamy tylko trwający trening).
+- Funnel, dostęp z internetu, konta, wiele urządzeń, push/SSE, synchronizacja dwukierunkowa (PC nigdy nie zmienia bazy telefonu; kontekst z §3.8 jest tylko do odczytu).
+- Nowe pola profilu (wzrost, wiek, staż, kontuzje) — aplikacja ich dziś nie ma; patrz §8.
 - Automatyczny start trenera przez HQ (wymaga zmiany HQ — osobne zadanie, patrz §8).
 
 ## 3. Ekrany i moduły
@@ -61,8 +62,27 @@ Dane w `%USERPROFILE%\.panda-coach\` (poza repo): `.env`, `live/current.json`, `
 - K23. Gotowe, gdy `tailscale serve status` pokazuje `:8443 (tailnet only)` → `http://127.0.0.1:4780`, a `tailscale funnel status` nie pokazuje Funnel dla żadnego portu.
 - K24. Gotowe, gdy na iPhonie przez Tailscale przechodzi scenariusz: start treningu → 2 serie → propozycja → „Akceptuj” → seria odhaczona → „Zakończ”; dowód: zrzut karty propozycji i plik `history/…json` ze statusem `accepted`.
 
+### 3.8 Kontekst właściciela — odbiornik i `coach/context.mjs` — backend (v2)
+Trener widzi wszystko, co właściciel wpisał w aplikacji: 10 tabel SQLite w formacie kopii JSON (`BACKUP_TABLES`, §4.1). Kontrakt: `docs/coach-api.md` §6.
+- K25. Gotowe, gdy `PUT /v1/context` przyjmuje tylko `Content-Type: application/json` + `Content-Encoding: gzip` (inaczej 415), ciało skompresowane > 1 MB → 413, po rozpakowaniu > 16 MB → 413 (test „bombą” z zer: brak pliku, pamięć procesu < 100 MB), zły gzip lub JSON → 400; pozostałe trasy dalej mają limit 64 KB (K7) — wszystko w `node --test "coach/*.test.mjs"` (kod 0).
+- K26. Gotowe, gdy walidacja odrzuca 422 z nazwą pola: `v` ≠ 1, `generatedAt` spoza liczby całkowitej ms, `hash` ≠ SHA-256 hex z `JSON.stringify(tables)` (serwer liczy sam), tabelę spoza 10 nazw, > 100 000 wierszy w tabeli, wiersz niebędący płaskim obiektem (klucz `^[a-z_]{1,40}$`, ≤ 30 kluczy, wartość `null`/bool/liczba skończona/tekst ≤ 2000 znaków).
+- K27. Gotowe, gdy poprawny kontekst w ≤ 1 s daje 200 `{"stored":true,…}` i atomowo (tymczasowy + `rename`) `context/ctx-<generatedAt>.json.gz` oraz `context/latest.json` (tylko metadane i liczby wierszy); ten sam `hash` albo `generatedAt` ≤ zapisanego → 200 `{"stored":false}` bez nowego pliku; po 4. wersji zostają 3 najnowsze pliki `ctx-*`; `GET /v1/context` → metadane bez danych albo 404.
+- K28. Gotowe, gdy `/v1/context` przechodzi te same testy co reszta: 401 bez klucza (K4), 403 z innym loginem (K5), preflight `PUT` z obcym originem 403, z właściwym 204 i `Allow-Headers: authorization, content-type, content-encoding` (zmiana K6), 429 (K8), a `coach.log` ma tylko pola z K10 (bez treści ciała).
+- K29. Gotowe, gdy `node coach/context.mjs` (bez treningu: 8 ostatnio robionych ćwiczeń; z treningiem: ćwiczenia z `live/current.json`) wypisuje ≤ 6000 znaków: wiek kontekstu (> 7 dni → „UWAGA: kontekst nieaktualny”), profil (jednostka, cel tygodniowy, sztanga, treningi/tydz. z 4 tyg.), ostatni pomiar (data + niepuste pola) i zmianę masy do pomiaru sprzed ~30 i ~90 dni, a per ćwiczenie: ostatnie N=3 sesje (data, serie robocze `kg×powt.@RIR`), najlepszy e1RM z datą (Epley, r ≤ 10, bez rozgrzewek, tylko odhaczone — WIEDZA §2.3), trend (e1RM ostatniej sesji vs średnia 3 wcześniejszych, %), cel z rutyny i ostatnią notatkę ≤ 140 znaków; opcje `--exercise <id>` (powtarzalna), `--sessions 1–10`, `--json`, `--from <plik kopii>`; kody: 0, 2 złe argumenty, 5 brak kontekstu. Test na syntetycznej fiksturze w `coach/` z policzonym ręcznie e1RM; 5 lat syntetycznych danych (~17 000 serii) w ≤ 2 s.
+- K30. Gotowe, gdy `node coach/context.mjs --purge` kasuje cały `context/` (kod 0), `coach/README.md` opisuje dane kontekstu, retencję i kasowanie, a `git ls-files | grep -iE 'ctx-|panda-backup'` nic nie zwraca.
+
+### 3.9 Kontekst właściciela — PWA — frontend (v2, tylko web)
+- K31. Gotowe, gdy treść kontekstu buduje czysta funkcja w `coach-core.ts` z `exportData()` (te same 10 tabel co kopia, bez zmian kształtu), `hash` = SHA-256 z `JSON.stringify(tables)`, a test vitest potwierdza: klucz i adres z `panda-coach-config` ani szkic `panda-workout-draft` nie trafiają do ciała (`grep` = 0).
+- K32. Gotowe, gdy kontekst idzie: (a) przy starcie treningu — `GET /v1/context`, a przy innym `hash` albo 404 wysyłka; (b) po „Zakończ”; (c) w trakcie treningu po zmianie bazy (debounce 10 s, np. nowy pomiar). Bez treningu brak żądań (K18). Outbox trzyma dla kontekstu tylko znacznik (najwyżej 1, bez treści — treść budowana z SQLite przy wysyłce, gzip przez `CompressionStream`), ponawia jak K17; bez `CompressionStream` nic nie wysyła i Profil → „Trener na żywo” pokazuje „Kontekst: przeglądarka nie obsługuje”; wiersz „Kontekst na PC: wysłano <data> / czeka na wysyłkę”.
+- K33. Gotowe, gdy na iPhonie: nowy pomiar masy → start treningu → w ≤ 30 s `node coach/context.mjs` pokazuje ten pomiar i ostatnią sesję ćwiczeń z treningu; tryb samolotowy przy „Zakończ”, potem sieć → w ≤ 60 s `hash` w `latest.json` = `hash` w PWA. Dowód: wyjście `context.mjs` (tylko w raporcie QA, poza repo).
+
 ## 4. Dane i integracje
-- Dane: trwający trening (nazwy ćwiczeń, serie: kg, powtórzenia, RPE/RIR, czas, dystans, „Poprzednio”, notatki ≤ 500 znaków). Bez pomiarów ciała i historii. Na PC w JSON, bezterminowo, usuwa właściciel (`coach/README.md` opisuje dane i jak je skasować).
+- Dane: trwający trening (nazwy ćwiczeń, serie: kg, powtórzenia, RPE/RIR, czas, dystans, „Poprzednio”, notatki ≤ 500 znaków). Na PC w JSON, bezterminowo, usuwa właściciel (`coach/README.md` opisuje dane i jak je skasować).
+
+### 4.1 Kontekst właściciela (v2)
+- Co: wszystkie tabele z danymi wpisanymi w aplikacji (`src/db/schema.ts`): `workouts`, `workout_exercises`, `workout_sets` (historia i serie, notatki), `body_measurements` (masa, % tłuszczu, 8 obwodów, notatki), `routines`, `routine_exercises`, `routine_sets` (plany i cele serii), `exercises` (własne ćwiczenia i notatki), `personal_records`, `settings` (profil: jednostka, cel tygodniowy, sztanga, przerwy). Bez szkicu (idzie snapshotem sesji) i bez `panda-coach-config`. Aplikacja nie ma pól wzrostu, wieku ani kontuzji (§8).
+- Ile (kopia właściciela z 11.12, liczona lokalnie): 23 treningi, 130 ćwiczeń w treningach, 381 serii, 108 ćwiczeń, 76 serii planu, 0 pomiarów → JSON 149 KB, gzip 10,5 KB (14×). Prognoza: 4 treningi/tydz. × 16,6 serii = ok. 3450 serii/rok + 365 pomiarów → JSON ok. 1,2 MB po roku, 3,4 MB po 3, 5,6 MB po 5 latach; gzip ok. 80 / 240 / 400 KB. Limit 64 KB pęka po ~2 mies., więc gzip obowiązkowy: 1 MB skompresowane (zapas ~10 lat), 16 MB po rozpakowaniu (bomba gzip). Decyzja D-014.
+- Na PC: `context/ctx-<generatedAt>.json.gz` — 3 najnowsze wersje, starsze kasuje odbiornik przy zapisie; całość kasuje `node coach/context.mjs --purge`. Trener nie czyta pliku narzędziem Read (gzip) — tylko skrót z `context.mjs` trafia do modelu.
 - Klucz: generuje `node coach/gen-key.mjs` (130 bitów, 7 grup po 4 znaki Crockford base32, wygodne do wpisania), wypisuje go raz na ekran, do `.env` zapisuje tylko SHA-256. W PWA: `localStorage`, poza SQLite i kopią. Wymiana klucza = ponowne `gen-key` + restart.
 - Integracje: tylko PC właściciela przez Tailscale. Zero usług zewnętrznych.
 
@@ -76,6 +96,10 @@ Dane w `%USERPROFILE%\.panda-coach\` (poza repo): `.env`, `live/current.json`, `
 | Złośliwe dane | path traversal, ogromne ciało, wstrzyknięcie do promptu trenera | walidacja i limity (K7, K8), `sessionId` z wzorca, trener traktuje pliki jako dane, ma tylko CLI (K22) |
 | Błędna propozycja AI | zmiana danych | nic bez kliknięcia; akceptacja nie odhacza serii; zakres 0–500 kg (K12, K20) |
 | Wyciek z logów / repo | klucz | logi bez nagłówków i ciał (K10), `.env` poza repo, w `.env` tylko hash (K1, K4) |
+| Malware / inne konto Windows / kradzież dysku PC (v2) | pełna historia i **dane zdrowotne** (masa, % tłuszczu, obwody, notatki o bólu) | katalog w profilu użytkownika (ACL tylko właściciel), retencja 3 wersje, `--purge` (K27, K30); zalecane szyfrowanie dysku (§8) |
+| Bomba gzip, ogromny kontekst (v2) | wyczerpanie pamięci odbiornika | limit 1 MB / 16 MB `maxOutputLength`, walidacja płaskich wierszy (K25, K26) |
+| Klucz w kontekście lub kopii (v2) | wyciek klucza razem z danymi | kontekst z SQLite, klucz tylko w `localStorage` (K14, K31) |
+| Dostawca modelu AI (v2) | dane trafiają do kontekstu modelu trenera | do modelu idzie tylko skrót ≤ 6000 znaków z `context.mjs` (K29), nie cały plik; właściciel o to prosił (11.12) |
 
 ## 5. Wymagania profilu (aplikacja) — ocenia rubryka, bez nowych K
 - A1: jeden użytkownik, autoryzacja kluczem przy każdym żądaniu na serwerze. A2: `coach/.env.example` bez wartości, `.env` poza repo. A4: odbiornik bez zależności; PWA bez nowych pakietów.
@@ -88,7 +112,7 @@ Dane w `%USERPROFILE%\.panda-coach\` (poza repo): `.env`, `live/current.json`, `
 
 ## 7. Stack i decyzje
 - Odbiornik: Node 22 tylko z modułów `node:`, autostart skrótem w folderze Autostart (jak HQ) z pętlą restartu. PWA: moduły `.web.ts`, `fetch`, polling.
-- Decyzje: D-003 odbiornik i autostart, D-004 HTTPS `serve :8443` + CORS, D-005 klucz + login Tailscale, D-006 snapshot i pliki JSON, D-007 trener AI przez CLI, D-008 polling i akceptacja — status w `docs/decyzje/AKTYWNE.md`. Szkic treningu (D-002) bez zmian kształtu: `sessionId` = `w_` + `startedAt` w base36.
+- Decyzje: D-003 odbiornik i autostart, D-004 HTTPS `serve :8443` + CORS, D-005 klucz + login Tailscale, D-006 snapshot i pliki JSON, D-007 trener AI przez CLI, D-008 polling i akceptacja, D-014 kontekst właściciela (gzip, limity, retencja) — status w `docs/decyzje/AKTYWNE.md`. Szkic treningu (D-002) bez zmian kształtu: `sessionId` = `w_` + `startedAt` w base36.
 - Koszt: 0 zł (Tailscale Personal, Node lokalnie). Trener: ok. 0,5–1,5 mln tokenów sonnet na trening (głównie odczyt z cache), w ramach subskrypcji; opóźnienie propozycji ok. 15–45 s.
 
 ### Zadania dla ról
@@ -101,8 +125,13 @@ Dane w `%USERPROFILE%\.panda-coach\` (poza repo): `.env`, `live/current.json`, `
 | Z5 | właściciel (Dowódca prowadzi) | `gen-key`, `.env`, `tailscale serve --bg --https=8443 http://127.0.0.1:4780`, skrót autostartu | Z1 | K23 |
 | Z6 | Dowódca | rola „trener” w HQ + instrukcja | Z2 | K22 |
 | Z7 | QA | testy K1–K24, scenariusz na iPhonie | Z1–Z6 | K1, K24 |
+| Z8 | backend | `PUT`/`GET /v1/context` w `server.mjs` + `lib.mjs` (gunzip z limitem, walidacja, zapis bajtów atomowo, retencja), `coach/context.mjs` + fikstura syntetyczna, README. **Odbiornik na PC przeładowuje się sam po zmianie `coach/*.mjs` (D-010): `node --test "coach/*.test.mjs"` zielone przed każdym commitem** | — | K25–K30 |
+| Z9 | frontend | `buildContext`/znacznik outboxu w `coach-core.ts` (+ testy), wyzwalacze i gzip w `coach-sync.web.ts`, wiersz stanu w `CoachSettings.tsx`; publikacja wg D-012 po Z8 | `coach-api.md` §6 (równolegle z Z8) | K31, K32 |
+| Z10 | QA (+ Dowódca: rola „trener” czyta WIEDZA §12) | regresja K4–K8, K18 i scenariusz K33 na iPhonie | Z8, Z9 | K33 |
 
 ## 8. Otwarte pytania do klienta
 - [UZUPEŁNIJ: Czy ograniczyć ACL Tailscale tak, by do portu 8443 PC miał dostęp tylko iPhone? Zalecane — VPS-y w tailnecie są na tym samym loginie, więc K5 ich nie odetnie.] — blokuje: nic (klucz chroni), wzmacnia model zagrożeń.
 - [UZUPEŁNIJ: Start trenera: v1 ręcznie (piszesz Dowódcy „trening”, on uruchamia trenera). Czy chcesz później start automatyczny po pierwszej serii (zmiana HQ, osobne zadanie)?] — blokuje: nic.
 - [UZUPEŁNIJ: Jak długo trzymać historię treningów na PC (domyślnie bez limitu, kasujesz ręcznie)?] — blokuje: nic.
+- [UZUPEŁNIJ: Czy dysk PC jest szyfrowany (BitLocker / szyfrowanie urządzenia)? Na PC będą pomiary ciała i notatki zdrowotne.] — blokuje: nic, zalecane przed K33.
+- [UZUPEŁNIJ: Czy dodać w aplikacji profil sportowca (wzrost, rok urodzenia, staż, kontuzje, cel opisowy)? Dziś „profil” to tylko ustawienia; trener nie zna tych danych.] — blokuje: nic (osobne zadanie, zmiana schematu).
