@@ -53,7 +53,7 @@ describe('auth, CORS, nagłówki (K4–K6, K8)', () => {
     });
     assert.equal(r.status, 204);
     assert.equal(r.headers.get('access-control-allow-origin'), ORIGIN);
-    assert.equal(r.headers.get('access-control-allow-headers'), 'authorization, content-type');
+    assert.equal(r.headers.get('access-control-allow-headers'), 'authorization, content-type, content-encoding');
     assert.equal(r.headers.get('access-control-allow-methods'), 'GET, PUT, POST');
     assert.equal(r.headers.get('access-control-max-age'), '600');
     assert.equal(r.headers.get('access-control-allow-credentials'), null);

@@ -61,12 +61,15 @@ Sprawdzenie po zapisie: z VPS `curl -m 5 https://<pc>.ts.net:8443/v1/health` →
 
 ## Dane i prywatność
 
-Wszystko w `%USERPROFILE%\.panda-coach\`: `live/current.json` (bieżący trening), `history/RRRR-MM-DD_<sesja>.json` (zakończone), `suggestions/` (propozycje i decyzje), `logs/coach.log` (czas, metoda, ścieżka, status — bez klucza i treści). Nic nie wychodzi poza PC i tailnet. Usunięcie danych: zamknij odbiornik i usuń ten folder (albo wybrane pliki z `history/`).
+Wszystko w `%USERPROFILE%\.panda-coach\`: `live/current.json` (bieżący trening), `history/RRRR-MM-DD_<sesja>.json` (zakończone), `suggestions/` (propozycje i decyzje), `logs/coach.log` (czas, metoda, ścieżka, status — bez klucza i treści), `context/ctx-<generatedAt>.json.gz` (pełny kontekst z PWA = tabele kopii, surowy gzip, 3 najnowsze wersje) i `context/latest.json` (same metadane: czas, hash, liczby wierszy). Nic nie wychodzi poza PC i tailnet. Usunięcie danych: zamknij odbiornik i usuń ten folder (albo wybrane pliki z `history/`). Sam kontekst usuwa `node coach/context.mjs --purge`.
+
+Trasa `PUT /v1/context` (spec v2, API §6, D-014): wymaga `Content-Type: application/json` i `Content-Encoding: gzip` (inaczej 415), ciało ≤ 1 MB skompresowane (413), ≤ 16 MB po rozpakowaniu — limit pilnowany w trakcie rozpakowywania, więc bomba gzip kończy się 413 bez zajmowania pamięci. Złe pola → 422 z `field`, niezgodny `hash` (SHA-256 z `JSON.stringify(tables)`) → 422 `hash`. Ten sam lub starszy `generatedAt` → `{stored:false}` bez zapisu. `GET /v1/context` zwraca metadane albo 404. Pozostałe trasy dalej 64 KB i bez gzip (415).
 
 ## CLI trenera (D-007)
 
 - `node coach/wait.mjs --after-rev <n> [--timeout 540]` — czeka na nowszy stan; 0 = jest (wypisuje podsumowanie), 3 = brak zmian, 4 = trening zakończony, 2 = złe argumenty.
 - `node coach/suggest.mjs --exercise <liveId> [--set <setId>] --weight-kg <kg> --reps <n> [--note "…"]` — propozycja (0 = zapisana, 2 = odrzucona z komunikatem). Odbiornik sprawdza ją ponownie; odrzucone trafiają do `suggestions/inbox/rejected/` z powodem.
+- `node coach/context.mjs [--exercise <id>]… [--sessions 3] [--json] [--from <kopia.json>]` — skrót kontekstu właściciela ≤ 6000 znaków: profil (cel tygodniowy, treningi/tydz.), ostatni pomiar i zmiana masy (~30/~90 dni), a dla ćwiczeń (podane, z bieżącego treningu albo 8 ostatnich) N ostatnich sesji, najlepszy e1RM (Epley, r = powt. + RIR ≤ 10; brak RIR/RPE = RIR 0), trend i cele z planów. 0 = wypisany, 5 = brak kontekstu, 2 = złe argumenty albo nieczytelny `--from`. `--purge` usuwa `context/`.
 
 ## Testy
 

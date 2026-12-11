@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 
 export const SESSION_ID_RE = /^[a-z0-9_-]{1,40}$/;
 export const ITEM_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -20,11 +21,13 @@ export function dataPaths(dir = process.env.PANDA_COACH_DIR || path.join(os.home
     inbox: path.join(dir, 'suggestions', 'inbox'),
     rejected: path.join(dir, 'suggestions', 'inbox', 'rejected'),
     log: path.join(dir, 'logs', 'coach.log'),
+    context: path.join(dir, 'context'),
+    contextLatest: path.join(dir, 'context', 'latest.json'),
   };
 }
 
 export function ensureDirs(p) {
-  for (const d of [path.dirname(p.current), p.history, p.rejected, path.dirname(p.log)]) {
+  for (const d of [path.dirname(p.current), p.history, p.rejected, path.dirname(p.log), p.context]) {
     fs.mkdirSync(d, { recursive: true });
   }
 }
@@ -44,9 +47,13 @@ function sleepSync(ms) {
 
 /** Zapis: plik tymczasowy obok celu + rename. Windows: rename potrafi chwilowo dać EPERM, gdy ktoś czyta plik. */
 export function writeJsonAtomic(file, value) {
+  writeFileAtomic(file, JSON.stringify(value, null, 2) + '\n');
+}
+
+export function writeFileAtomic(file, data) {
   const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
   try {
-    fs.writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n');
+    fs.writeFileSync(tmp, data);
     for (let attempt = 0; ; attempt++) {
       try {
         fs.renameSync(tmp, file);
@@ -175,4 +182,78 @@ export function checkSuggestion(s, live) {
 
 export function newSuggestionId() {
   return 'sg_' + Date.now().toString(36) + crypto.randomBytes(5).toString('hex');
+}
+
+// ---------- kontekst właściciela (docs/coach-api.md §6, D-014) ----------
+
+/** = BACKUP_TABLES z src/lib/backup-schema.ts (kopia JSON aplikacji). */
+export const CONTEXT_TABLES = [
+  'exercises', 'routines', 'routine_exercises', 'routine_sets', 'workouts',
+  'workout_exercises', 'workout_sets', 'personal_records', 'body_measurements', 'settings',
+];
+export const CONTEXT_MAX_GZIP = 1024 * 1024;
+export const CONTEXT_MAX_JSON = 16 * 1024 * 1024;
+const CONTEXT_MAX_ROWS = 100_000;
+const ROW_KEY_RE = /^[a-z_]{1,40}$/;
+const CTX_FILE_RE = /^ctx-(\d{1,16})\.json\.gz$/;
+
+function checkRow(row) {
+  if (typeof row !== 'object' || row === null || Array.isArray(row)) return false;
+  const keys = Object.keys(row);
+  if (keys.length > 30) return false;
+  return keys.every((k) => {
+    const v = row[k];
+    return ROW_KEY_RE.test(k) && (v === null || typeof v === 'boolean'
+      || (typeof v === 'number' && Number.isFinite(v)) || isStr(v, 2000));
+  });
+}
+
+/** Rzuca ValidationError z nazwą pola; hash liczony z JSON.stringify(tables), jak w PWA. */
+export function validateContext(body) {
+  checkObject(body, {
+    v: (v) => v === 1,
+    generatedAt: (v) => isInt(v, 0, 8.64e15),
+    hash: (v) => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v),
+    tables: (v) => typeof v === 'object' && v !== null && !Array.isArray(v),
+  }, '');
+  for (const [name, rows] of Object.entries(body.tables)) {
+    const field = `tables.${name}`;
+    if (!CONTEXT_TABLES.includes(name) || !Array.isArray(rows) || rows.length > CONTEXT_MAX_ROWS) {
+      throw new ValidationError(field);
+    }
+    const bad = rows.findIndex((row) => !checkRow(row));
+    if (bad >= 0) throw new ValidationError(`${field}[${bad}]`);
+  }
+  if (sha256Hex(JSON.stringify(body.tables)) !== body.hash) throw new ValidationError('hash');
+}
+
+export const contextFile = (paths, generatedAt) => path.join(paths.context, `ctx-${generatedAt}.json.gz`);
+
+/** Pliki ctx-* od najnowszego. */
+export function listContextFiles(paths) {
+  let names;
+  try {
+    names = fs.readdirSync(paths.context);
+  } catch (err) {
+    if (err.code === 'ENOENT') return [];
+    throw err;
+  }
+  return names.map((n) => CTX_FILE_RE.exec(n)).filter(Boolean)
+    .map((m) => ({ name: m[0], generatedAt: Number(m[1]) }))
+    .sort((a, b) => b.generatedAt - a.generatedAt);
+}
+
+/** Najnowszy zapisany kontekst: { meta, tables } albo null. */
+export function readStoredContext(paths) {
+  const meta = readJson(paths.contextLatest);
+  if (!meta) return null;
+  let gz;
+  try {
+    gz = fs.readFileSync(contextFile(paths, meta.generatedAt));
+  } catch (err) {
+    if (err.code === 'ENOENT') return null;
+    throw err;
+  }
+  const body = JSON.parse(zlib.gunzipSync(gz, { maxOutputLength: CONTEXT_MAX_JSON }).toString('utf8'));
+  return { meta, tables: body.tables };
 }

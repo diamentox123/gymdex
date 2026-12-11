@@ -4,10 +4,12 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  dataPaths, ensureDirs, normalizeKey, sha256Hex, writeJsonAtomic, readJson,
+  dataPaths, ensureDirs, normalizeKey, sha256Hex, writeJsonAtomic, writeFileAtomic, readJson,
+  validateContext, contextFile, listContextFiles, CONTEXT_TABLES, CONTEXT_MAX_GZIP, CONTEXT_MAX_JSON,
   validateSnapshot, validateDecision, ValidationError, checkSuggestion,
   SESSION_ID_RE, SUGGESTION_ID_RE, SUGGESTION_TTL_MS,
 } from './lib.mjs';
@@ -17,6 +19,8 @@ const MAX_BODY = 64 * 1024;
 const RATE_LIMIT = 120;
 const RATE_WINDOW_MS = 60_000;
 const INBOX_POLL_MS = 500;
+const CONTEXT_KEEP = 3;
+const DRAIN_MAX = 2 * 1024 * 1024;
 
 class HttpError extends Error {
   constructor(status, code, field) {
@@ -153,10 +157,52 @@ export function createCoachServer(config, { paths = dataPaths(), now = Date.now,
     throw new HttpError(404, 'not_found');
   }
 
+  // ---------- kontekst właściciela: context/ (docs/coach-api.md §6) ----------
+  async function putContext(req) {
+    const type = (req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    const encoding = (req.headers['content-encoding'] || '').trim().toLowerCase();
+    if (type !== 'application/json' || encoding !== 'gzip') throw new HttpError(415, 'unsupported_type');
+    const gz = await readRawBody(req, CONTEXT_MAX_GZIP);
+    let body;
+    try {
+      // Limit po rozpakowaniu pilnuje zlib w trakcie strumienia (gzip-bomba → 413, bez 200 MB w RAM).
+      const json = await new Promise((resolve, reject) => {
+        zlib.gunzip(gz, { maxOutputLength: CONTEXT_MAX_JSON }, (err, out) => (err ? reject(err) : resolve(out)));
+      });
+      body = JSON.parse(json.toString('utf8'));
+    } catch (err) {
+      if (err.code === 'ERR_BUFFER_TOO_LARGE') throw new HttpError(413, 'too_large');
+      throw new HttpError(400, 'bad_json');
+    }
+    validateContext(body);
+    const { generatedAt, hash } = body;
+    const latest = readJson(paths.contextLatest);
+    if (latest && (latest.hash === hash || latest.generatedAt >= generatedAt)) {
+      return { stored: false, generatedAt: latest.generatedAt, hash: latest.hash };
+    }
+    writeFileAtomic(contextFile(paths, generatedAt), gz);
+    const rows = Object.fromEntries(CONTEXT_TABLES.map((t) => [t, body.tables[t]?.length ?? 0]));
+    writeJsonAtomic(paths.contextLatest, { v: 1, generatedAt, hash, receivedAt: now(), bytes: gz.length, rows });
+    for (const old of listContextFiles(paths).slice(CONTEXT_KEEP)) {
+      fs.rmSync(path.join(paths.context, old.name), { force: true });
+    }
+    return { stored: true, generatedAt, hash };
+  }
+
+  function getContext() {
+    const meta = readJson(paths.contextLatest);
+    if (!meta) throw new HttpError(404, 'not_found');
+    return { v: meta.v, generatedAt: meta.generatedAt, hash: meta.hash, receivedAt: meta.receivedAt, rows: meta.rows };
+  }
+
   async function route(req, parts) {
     const { method } = req;
     if (parts[0] !== 'v1') throw new HttpError(404, 'not_found');
     if (method === 'GET' && parts.length === 2 && parts[1] === 'health') return { ok: true, version: 1 };
+    if (parts.length === 2 && parts[1] === 'context') {
+      if (method === 'PUT') return putContext(req);
+      if (method === 'GET') return getContext();
+    }
     if (parts[1] === 'sessions' && (parts.length === 3 || (parts.length === 4 && parts[3] === 'suggestions'))) {
       if (!SESSION_ID_RE.test(parts[2])) throw new ValidationError('sessionId');
       if (method === 'PUT' && parts.length === 3) return putSession(req, parts[2]);
@@ -190,27 +236,34 @@ export function createCoachServer(config, { paths = dataPaths(), now = Date.now,
     hits.push(t);
   }
 
-  function readJsonBody(req) {
+  async function readJsonBody(req) {
     const type = (req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
-    if (type !== 'application/json') return Promise.reject(new HttpError(415, 'unsupported_type'));
-    if (Number(req.headers['content-length']) > MAX_BODY) return Promise.reject(new HttpError(413, 'too_large'));
+    if (type !== 'application/json') throw new HttpError(415, 'unsupported_type');
+    // Content-Encoding (gzip) tylko na /v1/context; gdzie indziej ciało musi być zwykłym JSON.
+    const encoding = (req.headers['content-encoding'] || 'identity').trim().toLowerCase();
+    if (encoding !== 'identity') throw new HttpError(415, 'unsupported_type');
+    const raw = await readRawBody(req, MAX_BODY);
+    try {
+      return JSON.parse(raw.toString('utf8'));
+    } catch {
+      throw new HttpError(400, 'bad_json');
+    }
+  }
+
+  /** Ciało do max bajtów: Content-Length sprawdzany od razu, potem liczenie w trakcie czytania. */
+  function readRawBody(req, max) {
+    if (Number(req.headers['content-length']) > max) return Promise.reject(new HttpError(413, 'too_large'));
     return new Promise((resolve, reject) => {
       const chunks = [];
       let size = 0;
       req.on('data', (chunk) => {
         size += chunk.length;
-        if (size > MAX_BODY) {
+        if (size > max) {
           req.removeAllListeners('data');
           reject(new HttpError(413, 'too_large'));
         } else chunks.push(chunk);
       });
-      req.on('end', () => {
-        try {
-          resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
-        } catch {
-          reject(new HttpError(400, 'bad_json'));
-        }
-      });
+      req.on('end', () => resolve(Buffer.concat(chunks)));
       req.on('error', reject);
     });
   }
@@ -240,7 +293,7 @@ export function createCoachServer(config, { paths = dataPaths(), now = Date.now,
       rateLimit(res);
       if (req.method === 'OPTIONS') {
         if (!origin) throw new HttpError(403, 'forbidden');
-        res.setHeader('Access-Control-Allow-Headers', 'authorization, content-type');
+        res.setHeader('Access-Control-Allow-Headers', 'authorization, content-type, content-encoding');
         res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, POST');
         res.setHeader('Access-Control-Max-Age', '600');
         status = 204;
@@ -263,11 +316,11 @@ export function createCoachServer(config, { paths = dataPaths(), now = Date.now,
     }
     if (!req.complete) {
       // Niedoczytane ciało (413/415/401…): odpowiedz, zamknij połączenie, resztę wyrzuć
-      // (do 1 MB, potem zrywamy) — klient dostaje kod zamiast ECONNRESET.
+      // (do 2 MB — powyżej limitu kontekstu 1 MB — potem zrywamy): klient dostaje kod zamiast ECONNRESET.
       res.setHeader('Connection', 'close');
       let drained = 0;
       req.removeAllListeners('data');
-      req.on('data', (c) => { drained += c.length; if (drained > 1024 * 1024) req.destroy(); });
+      req.on('data', (c) => { drained += c.length; if (drained > DRAIN_MAX) req.destroy(); });
       req.resume();
     }
     if (payload === undefined) {
