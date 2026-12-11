@@ -33,7 +33,7 @@ export function exportWorkoutsCsv(unit: Unit): string {
   }>(
     `SELECT w.started_at, w.name AS workout_name, e.name AS exercise_name,
             ws.order_index, ws.weight, ws.reps, ws.rpe, ws.distance_m,
-            ws.duration_sec, ws.notes
+            ws.duration_sec, we.notes
      FROM workout_sets ws
      JOIN workout_exercises we ON ws.workout_exercise_id = we.id
      JOIN workouts w ON we.workout_id = w.id

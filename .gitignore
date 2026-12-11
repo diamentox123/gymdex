@@ -63,3 +63,6 @@ qr-expo.txt
 
 # Claude / harness lokalne
 .claude/scheduled_tasks.lock
+
+# runtime sql.js kopiowany skryptem scripts/copy-sqljs.mjs
+public/sqljs/

@@ -8,7 +8,7 @@ export default defineConfig({
     },
   },
   test: {
-    // Testujemy wyłącznie czystą logikę domenową (bez natywnych modułów).
-    include: ['src/lib/**/*.test.ts'],
+    // Czysta logika domenowa + warstwa danych web (sql.js w Node, bez natywnych modułów).
+    include: ['src/lib/**/*.test.ts', 'src/db/**/*.test.ts'],
   },
 });
