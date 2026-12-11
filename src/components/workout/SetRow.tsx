@@ -187,6 +187,8 @@ const styles = StyleSheet.create({
   },
   field: {
     flex: 1,
+    // Web: <input> ma szerokość wewnętrzną — bez minWidth 0 rozpycha wiersz.
+    minWidth: 0,
     textAlign: 'center',
     fontSize: 16,
     fontWeight: '700',

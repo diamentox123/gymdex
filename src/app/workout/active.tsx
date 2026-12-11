@@ -8,7 +8,7 @@ import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { View, ScrollView, Pressable, StyleSheet, Alert, TextInput } from 'react-native';
 import { useRouter, useLocalSearchParams, useFocusEffect, useNavigation } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useKeepAwake } from 'expo-keep-awake';
+import { useKeepAwake } from '@/lib/keep-awake';
 
 import { Text, Button } from '@/components/ui';
 import { Icon } from '@/components/Icon';

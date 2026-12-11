@@ -28,8 +28,12 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "output": "static",
-      "favicon": "./assets/images/favicon.png"
+      "output": "single",
+      "favicon": "./assets/images/favicon.png",
+      "name": "Panda Strength",
+      "shortName": "Panda",
+      "themeColor": "#0B0C0F",
+      "backgroundColor": "#0B0C0F"
     },
     "plugins": [
       "expo-router",

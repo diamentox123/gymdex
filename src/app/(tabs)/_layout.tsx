@@ -2,12 +2,14 @@
 import React from 'react';
 import { Tabs } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import type { ColorValue } from 'react-native';
+import { Platform, type ColorValue } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/theme';
 import type { IconName } from '@/components/Icon';
 
 export default function TabsLayout() {
   const { c } = useTheme();
+  const insets = useSafeAreaInsets();
 
   const icon =
     (name: IconName) =>
@@ -22,12 +24,15 @@ export default function TabsLayout() {
         tabBarStyle: {
           backgroundColor: c.surface,
           borderTopColor: c.border,
+          // Web: domyślne 49 px nie mieści ikony z podpisem — podpis wychodził poza pasek.
+          ...(Platform.OS === 'web' && { height: 60 + insets.bottom, paddingTop: 4, paddingBottom: 6 + insets.bottom }),
         },
         headerStyle: { backgroundColor: c.bg },
         headerTintColor: c.text,
         headerTitleStyle: { fontWeight: '800', fontSize: 22 },
         headerShadowVisible: false,
-        tabBarLabelStyle: { fontWeight: '600', fontSize: 11 },
+        // Web: pole podpisu kurczy się do 11 px (overflow: hidden) i ucina litery.
+        tabBarLabelStyle: { fontWeight: '600', fontSize: 11, ...(Platform.OS === 'web' && { lineHeight: 14, height: 14, flexShrink: 0 }) },
       }}
     >
       <Tabs.Screen
