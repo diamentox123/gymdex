@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Panda Strength</title>
+    <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
+    <style id="expo-reset">
+      /* These styles make the body full-height */
+      html,
+      body {
+        height: 100%;
+      }
+      /* These styles disable body scrolling if you are using <ScrollView> */
+      body {
+        overflow: hidden;
+      }
+      /* These styles make the root element full-height */
+      #root {
+        display: flex;
+        height: 100%;
+        flex: 1;
+      }
+    </style>
+  <meta name="theme-color" content="#0B0C0F">
+<link rel="icon" href="/gymdex/favicon.ico" />    <link rel="manifest" href="/gymdex/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/gymdex/icons/icon-180.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Panda">
+    <meta name="format-detection" content="telephone=no">
+    <style>html,body{background:#0B0C0F;overscroll-behavior:none}@supports (height:100dvh){html,body,#root{height:var(--app-h,100dvh)}}</style>
+    <script>(function(){var d=document.documentElement;if(!(navigator.standalone||matchMedia('(display-mode: standalone)').matches))return;function f(){var w=innerWidth,s=screen,h=w===s.width?s.height:w===s.height?s.width:innerHeight;d.style.setProperty('--app-h',Math.max(h,innerHeight)+'px')}f();addEventListener('resize',f)})()</script>
+  <meta name="panda-version" content="3076614e5353">
+  </head>
+
+  <body>
+    <!-- Use static rendering with Expo Router to support running without JavaScript. -->
+    <noscript>
+      You need to enable JavaScript to run this app.
+    </noscript>
+    <!-- The root element for your Expo app. -->
+    <div id="root"></div>
+  <script src="/gymdex/_expo/static/js/web/entry-8279d9144868659bc965f551b254ce17.js" defer></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      var sw = navigator.serviceWorker, hadController = !!sw.controller, reloaded = false;
+      var workoutActive = function () {
+        try {
+          var d = JSON.parse(localStorage.getItem('panda-workout-draft') || 'null');
+          return !!(d && d.state && d.state.active);
+        } catch (e) { return false; }
+      };
+      sw.addEventListener('controllerchange', function () {
+        if (!hadController || reloaded) { hadController = true; return; }
+        reloaded = true;
+        if (!workoutActive()) { location.reload(); return; }
+        var wait = setInterval(function () {
+          if (!workoutActive()) { clearInterval(wait); location.reload(); }
+        }, 3000);
+      });
+      sw.register('/gymdex/sw.js', { scope: '/gymdex/', updateViaCache: 'none' }).then(function (reg) {
+        function check() { reg.update().catch(function () {}); }
+        check();
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible') check();
+        });
+        addEventListener('pageshow', function (e) { if (e.persisted) check(); });
+      }).catch(function (e) {
+        console.warn('[pwa] rejestracja service workera nie powiodła się', e);
+      });
+    }
+  </script>
+</body>
+</html>
