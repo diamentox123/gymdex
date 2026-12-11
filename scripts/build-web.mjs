@@ -1,6 +1,6 @@
 // `npm run build:web` — eksport web + postbuild PWA. Adres bazowy:
-// `npm run build:web -- /panda-strength` albo env PWA_BASE_URL (domyślnie korzeń).
-// Node zamiast skryptu powłoki, żeby Git Bash nie przerabiał „/panda-strength” na ścieżkę.
+// `npm run build:web -- /gymdex` albo env PWA_BASE_URL (domyślnie korzeń).
+// Node zamiast skryptu powłoki, żeby Git Bash nie przerabiał „/gymdex” na ścieżkę.
 import { execSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 

@@ -3,7 +3,7 @@
 Dziennik treningu siłowego w stylu Strong. Jedna baza kodu, dwa cele:
 
 - **natywnie** — Expo SDK 54 / React Native (Expo Go, dev build na iPhone'a),
-- **web/PWA** — ten sam kod przez react-native-web, instalowany z Safari („Dodaj do ekranu początkowego”), działa offline. Hosting: GitHub Pages pod `/panda-strength`.
+- **web/PWA** — ten sam kod przez react-native-web, instalowany z Safari („Dodaj do ekranu początkowego”), działa offline. Hosting: GitHub Pages pod `/gymdex`.
 
 Całość jest offline-first: brak serwera i kont, dane tylko na urządzeniu w SQLite.
 
@@ -66,7 +66,7 @@ Zasada: **natywne ścieżki bez zmian**, wariant webowy w pliku obok z sufiksem 
 | Build PWA pod GitHub Pages | `npm run build:pages` → `dist/` |
 | Build PWA pod root domeny | `npm run build:web` |
 
-Lokalny podgląd buildu `/panda-strength`: serwer statyczny, który mapuje `/panda-strength/*` na `dist/` i brakujące ścieżki na `404.html` (jak Pages). Offline testuj w DevTools (Network → Offline) po pierwszym wczytaniu.
+Lokalny podgląd buildu `/gymdex`: serwer statyczny, który mapuje `/gymdex/*` na `dist/` i brakujące ścieżki na `404.html` (jak Pages). Offline testuj w DevTools (Network → Offline) po pierwszym wczytaniu.
 
 ## Testy
 
@@ -86,7 +86,7 @@ vitest (`vitest.config.ts`), środowisko node, bez renderowania komponentów:
 
 ## Pułapki
 
-- **Git Bash zamienia ścieżki** typu `/panda-strength` w argumentach i zmiennych środowiskowych na `C:/Program Files/Git/panda-strength`. Dlatego build idzie przez skrypt Node; przy wołaniu z Git Bash używaj `MSYS_NO_PATHCONV=1`.
+- **Git Bash zamienia ścieżki** typu `/gymdex` w argumentach i zmiennych środowiskowych na `C:/Program Files/Git/gymdex`. Dlatego build idzie przez skrypt Node; przy wołaniu z Git Bash używaj `MSYS_NO_PATHCONV=1`.
 - **CRLF**: repo ma pliki z CRLF (np. `app.json`). Skrypty edytujące pliki muszą zachować końce linii.
 - **Pierwsze uruchomienie po wdrożeniu** pokazuje jeszcze starą wersję (cache-first) — to zamierzone.
 - **`import.meta` w bundlu web = biały ekran** (skrypt nie jest modułem). `zustand/middleware` jest dlatego kierowany w `metro.config.js` na build CommonJS; nowa zależność z ESM i `import.meta` wymaga tego samego. Sprawdzenie: `grep -c import.meta dist/_expo/static/js/web/*.js` → 0.

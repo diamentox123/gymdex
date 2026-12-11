@@ -2,7 +2,7 @@
 
 Aplikacja działa w Safari jak zwykła aplikacja — z ikoną na ekranie, na pełnym ekranie i **bez internetu**.
 
-**Adres:** https://diamentox123.github.io/panda-strength/
+**Adres:** https://diamentox123.github.io/gymdex/
 
 ## 1. Instalacja (raz)
 

@@ -1,7 +1,7 @@
 name: Deploy PWA (GitHub Pages)
 
 # Buduje wersję web (PWA) i publikuje ją na gałęzi gh-pages,
-# z której GitHub Pages serwuje https://diamentox123.github.io/panda-strength/
+# z której GitHub Pages serwuje https://diamentox123.github.io/gymdex/
 # Uruchamia się po każdym pushu na master albo ręcznie (Actions → Run workflow).
 
 on:
