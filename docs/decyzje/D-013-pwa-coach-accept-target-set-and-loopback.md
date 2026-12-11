@@ -1,7 +1,7 @@
 ---
 kod: D-013
 tytul: PWA coach: accept target set and loopback URL only on localhost
-status: proponowana
+status: przyjeta
 data: 2026-12-11
 autor: frontend
 ---
