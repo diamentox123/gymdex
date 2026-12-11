@@ -58,6 +58,12 @@ Bez internetu trening działa normalnie — dane poczekają i wyślą się same 
 
 ## 6. Publikacja nowej wersji (dla właściciela)
 
-1. Wypchnij zmiany na gałąź `master` (`git push`). GitHub Actions („Deploy PWA”) sprawdza typy, uruchamia testy, buduje aplikację i publikuje ją na gałęzi `gh-pages`.
+**Publikacja = zwykły push na gałąź `deploy`** (bez force; master zostaje lokalny):
+
+```
+git checkout deploy && git merge --ff-only master && git push origin deploy && git checkout master
+```
+
+1. Push na `deploy` (albo `master`) uruchamia GitHub Actions („Deploy PWA”): sprawdza typy, uruchamia testy, buduje aplikację i publikuje ją na gałęzi `gh-pages`.
 2. **Włączone 2026-12-11** (Settings → Pages → Source: Deploy from a branch → `gh-pages`, `/ (root)`). Przy nowym repo trzeba to ustawić raz, po pierwszym przebiegu Actions.
 3. Po ok. 1–2 minutach nowa wersja jest pod adresem aplikacji.

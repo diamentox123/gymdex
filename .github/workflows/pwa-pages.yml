@@ -2,12 +2,14 @@ name: Deploy PWA (GitHub Pages)
 
 # Buduje wersję web (PWA) i publikuje ją na gałęzi gh-pages,
 # z której GitHub Pages serwuje https://diamentox123.github.io/gymdex/
-# Uruchamia się po każdym pushu na master albo ręcznie (Actions → Run workflow).
+# Uruchamia się po pushu na deploy (publikacja, D-012) albo master, albo ręcznie.
+# Bramka: tsc, vitest i build:pages muszą przejść, inaczej nic nie jest publikowane.
 
 on:
   workflow_dispatch:
   push:
     branches:
+      - deploy
       - master
     paths-ignore:
       - 'docs/**'
