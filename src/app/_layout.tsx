@@ -16,6 +16,7 @@ import { useSettings } from '@/store/settings';
 import { AppThemeProvider, useTheme } from '@/theme';
 import { configureNotifications, ensureNotificationPermission } from '@/lib/notifications';
 import { warmUpSounds } from '@/lib/sound';
+import { startCoachSync } from '@/lib/coach-sync';
 import { StorageBanner } from '@/components/StorageBanner';
 
 function Navigator() {
@@ -65,6 +66,8 @@ export default function RootLayout() {
         ensureNotificationPermission();
         // Wstępne załadowanie efektu dźwiękowego (by 1. odtworzenie nie lagowało).
         warmUpSounds();
+        // Trener na żywo (tylko PWA; bez konfiguracji nic nie wysyła).
+        startCoachSync();
       })
       .catch((err) => console.error('[db] inicjalizacja nie powiodła się', err))
       .finally(() => setReady(true));

@@ -11,6 +11,7 @@ import { useTheme, Spacing, Radius } from '@/theme';
 import { SetRow } from './SetRow';
 import { PlateCalculator } from './PlateCalculator';
 import { RestEditor } from './RestEditor';
+import { CoachSuggestion } from './CoachSuggestion';
 import { useWorkout, type LiveExercise } from '@/store/workout';
 import { useSettings } from '@/store/settings';
 import { fieldsForInputType, supportsPlateCalc, weightColumnLabel } from '@/lib/input-schema';
@@ -137,6 +138,9 @@ export function ExerciseCard({
           <Icon name="ellipsis-horizontal" size={20} color={c.textSecondary} />
         </Pressable>
       </View>
+
+      {/* Propozycja trenera na żywo (tylko PWA) */}
+      <CoachSuggestion liveId={ex.id} />
 
       {/* Menu ćwiczenia */}
       {menuOpen ? (

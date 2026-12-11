@@ -11,6 +11,7 @@ import dayjs from 'dayjs';
 import { Text, Card, Divider, Button } from '@/components/ui';
 import { Icon } from '@/components/Icon';
 import { OptionRow } from '@/components/OptionRow';
+import { CoachSettings } from '@/components/CoachSettings';
 import { useTheme, Spacing, Radius } from '@/theme';
 import { useSettings } from '@/store/settings';
 import { useStorageStatus } from '@/db/web/storage-status';
@@ -266,6 +267,13 @@ export default function ProfileTab() {
           ))
         )}
       </Card>
+
+      {/* Trener na żywo — tylko PWA */}
+      {Platform.OS === 'web' ? (
+        <Section title="Trener na żywo">
+          <CoachSettings />
+        </Section>
+      ) : null}
 
       {/* Dane */}
       <Section title="Dane">
