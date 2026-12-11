@@ -66,3 +66,6 @@ qr-expo.txt
 
 # runtime sql.js kopiowany skryptem scripts/copy-sqljs.mjs
 public/sqljs/
+
+# Zrzuty ekranu PWA (zawierają dane właściciela)
+zrzuty-pwa/
