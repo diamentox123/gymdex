@@ -1,7 +1,7 @@
 ---
 kod: D-016
 tytul: Trener czat: wątek chat/messages.json, polling ?since=seq, obecność trenera
-status: proponowana
+status: przyjeta
 data: 2026-12-11
 autor: architekt
 ---
