@@ -1,7 +1,7 @@
 ---
 kod: D-005
 tytul: Trener na żywo: klucz 130 bit (w .env tylko SHA-256) + login Tailscale
-status: proponowana
+status: przyjeta
 data: 2026-12-11
 autor: architekt
 ---
