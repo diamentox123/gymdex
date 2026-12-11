@@ -3,7 +3,7 @@
  * masa gryfa), pomiary ciała i eksport danych.
  */
 import React, { useState, useCallback } from 'react';
-import { ScrollView, View, Switch, Pressable, StyleSheet, Alert } from 'react-native';
+import { ScrollView, View, Switch, Pressable, StyleSheet, Alert, Platform } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { pickBackupText, shareText } from '@/lib/backup-io';
@@ -295,7 +295,9 @@ export default function ProfileTab() {
           style={{ marginTop: Spacing.sm }}
         />
         <Text variant="caption" color={c.textMuted} center style={{ marginTop: Spacing.sm }}>
-          Eksport kopiuje całą bazę do schowka. Import wczytuje ją z pliku lub schowka i zastępuje obecne dane.
+          {Platform.OS === 'web'
+            ? 'Eksport zapisuje całą bazę do pliku (na iPhonie: „Zachowaj w Plikach”). Import wczytuje ją z pliku lub schowka i zastępuje obecne dane.'
+            : 'Eksport kopiuje całą bazę do schowka. Import wczytuje ją z pliku lub schowka i zastępuje obecne dane.'}
         </Text>
       </Section>
 
