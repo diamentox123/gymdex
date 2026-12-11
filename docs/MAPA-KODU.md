@@ -3,7 +3,7 @@
 Dziennik treningu siłowego w stylu Strong. Jedna baza kodu, dwa cele:
 
 - **natywnie** — Expo SDK 54 / React Native (Expo Go, dev build na iPhone'a),
-- **web/PWA** — ten sam kod przez react-native-web, instalowany z Safari („Dodaj do ekranu początkowego”), działa offline. Hosting: GitHub Pages pod `/gymdex`.
+- **web/PWA** — ten sam kod przez react-native-web, instalowany z Safari („Dodaj do ekranu początkowego”), działa offline. Hosting: GitHub Pages pod `/gymdex` (repo `diamentox123/gymdex`); lokalny `master` idzie na zdalną gałąź `pwa`, workflow buduje z niej `gh-pages`. Zdalny `master` to stary, niezwiązany projekt — nigdy go nie nadpisuj.
 
 Całość jest offline-first: brak serwera i kont, dane tylko na urządzeniu w SQLite.
 
