@@ -1,7 +1,7 @@
 ---
 kod: D-008
 tytul: Trener na żywo: polling 10 s w PWA, akceptacja wpisuje serię bez odhaczania
-status: proponowana
+status: przyjeta
 data: 2026-12-11
 autor: architekt
 ---
