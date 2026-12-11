@@ -1,12 +1,16 @@
 /**
  * Store aktywnej sesji treningu (Zustand). Trzyma cały stan „treningu na
- * żywo" w pamięci: ćwiczenia, serie, stan ukończenia, timer odpoczynku.
- * Zapis do DB następuje dopiero przy zakończeniu treningu.
+ * żywo": ćwiczenia, serie, stan ukończenia, timer odpoczynku.
+ * Zapis do DB następuje dopiero przy zakończeniu treningu, ale po każdej
+ * zmianie stan trafia jako szkic do `draftStorage` (persist) i wraca przy
+ * starcie — trening przetrwa ubicie aplikacji przez system.
  *
  * To serce aplikacji — wszystkie interakcje na ekranie aktywnego treningu
  * przechodzą przez te akcje.
  */
 import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
+import { draftStorage } from '@/lib/draft-storage';
 import { newId } from '@/lib/id';
 import { getLastPerformance } from '@/db/repo-workouts';
 import { getExercise } from '@/db/repo-exercises';
@@ -154,7 +158,12 @@ function buildLiveExercise(exerciseId: string, restDefault: number): LiveExercis
 
 const SET_TYPE_CYCLE: SetType[] = ['normal', 'warmup', 'drop', 'failure'];
 
-export const useWorkout = create<WorkoutState>((set, get) => ({
+/** Klucz szkicu w magazynie; zmiana kształtu stanu = podbicie `version`. */
+export const WORKOUT_DRAFT_KEY = 'panda-workout-draft';
+
+export const useWorkout = create<WorkoutState>()(
+  persist(
+  (set, get) => ({
   active: false,
   name: '',
   notes: '',
@@ -372,4 +381,21 @@ export const useWorkout = create<WorkoutState>((set, get) => ({
   completedSetCount: () => {
     return get().exercises.reduce((sum, e) => sum + e.sets.filter((s) => s.done).length, 0);
   },
-}));
+  }),
+  {
+    name: WORKOUT_DRAFT_KEY,
+    version: 1,
+    storage: createJSONStorage(() => draftStorage),
+    // Tylko dane sesji — akcje zostają z kodu.
+    partialize: (s) => ({
+      active: s.active,
+      name: s.name,
+      notes: s.notes,
+      startedAt: s.startedAt,
+      routineId: s.routineId,
+      exercises: s.exercises,
+      rest: s.rest,
+    }),
+  }
+  )
+);

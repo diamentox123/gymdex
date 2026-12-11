@@ -9,6 +9,6 @@ export default defineConfig({
   },
   test: {
     // Czysta logika domenowa + warstwa danych web (sql.js w Node, bez natywnych modułów).
-    include: ['src/lib/**/*.test.ts', 'src/db/**/*.test.ts'],
+    include: ['src/lib/**/*.test.ts', 'src/db/**/*.test.ts', 'src/store/**/*.test.ts'],
   },
 });
