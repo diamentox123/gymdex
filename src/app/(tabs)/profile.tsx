@@ -23,6 +23,12 @@ import { formatWeight } from '@/lib/format';
 import type { Unit, ThemeMode } from '@/lib/types';
 import type { BodyMeasurementRow } from '@/db/schema';
 
+/** Wersja publikacji PWA (hash z scripts/pwa-postbuild.mjs, ten sam co w sw.js). */
+const appVersion =
+  Platform.OS === 'web' && typeof document !== 'undefined'
+    ? document.querySelector('meta[name="panda-version"]')?.getAttribute('content') ?? null
+    : null;
+
 export default function ProfileTab() {
   const { c } = useTheme();
   const router = useRouter();
@@ -334,6 +340,11 @@ export default function ProfileTab() {
       <Text variant="caption" color={c.textMuted} center style={{ marginTop: Spacing.xl }}>
         Panda Strength · offline-first tracker treningu
       </Text>
+      {appVersion ? (
+        <Text variant="caption" color={c.textMuted} center style={{ marginTop: Spacing.xs }}>
+          Wersja {appVersion}
+        </Text>
+      ) : null}
     </ScrollView>
   );
 }

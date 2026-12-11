@@ -41,12 +41,26 @@ if (!html.includes('rel="manifest"')) {
       `function f(){var w=innerWidth,s=screen,h=w===s.width?s.height:w===s.height?s.width:innerHeight;` +
       `d.style.setProperty('--app-h',Math.max(h,innerHeight)+'px')}f();addEventListener('resize',f)})()</script>`,
   ].join('\n    ');
+  // Aktualizacja na iOS standalone: sw.js zawsze z sieci (updateViaCache 'none'), update() przy
+  // starcie i przy powrocie do aplikacji, a po przejęciu przez nowy SW jednorazowy reload
+  // (szkic treningu jest w zustand persist, D-002 — nic nie ginie).
   const register = `<script>
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', function () {
-        navigator.serviceWorker.register('${base}/sw.js', { scope: '${base}/' }).catch(function (e) {
-          console.warn('[pwa] rejestracja service workera nie powiodła się', e);
+      var sw = navigator.serviceWorker, hadController = !!sw.controller, reloaded = false;
+      sw.addEventListener('controllerchange', function () {
+        if (!hadController || reloaded) { hadController = true; return; }
+        reloaded = true;
+        location.reload();
+      });
+      sw.register('${base}/sw.js', { scope: '${base}/', updateViaCache: 'none' }).then(function (reg) {
+        function check() { reg.update().catch(function () {}); }
+        check();
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible') check();
         });
+        addEventListener('pageshow', function (e) { if (e.persisted) check(); });
+      }).catch(function (e) {
+        console.warn('[pwa] rejestracja service workera nie powiodła się', e);
       });
     }
   </script>`;
@@ -58,9 +72,7 @@ if (!html.includes('rel="manifest"')) {
     )
     .replace('</head>', `    ${head}\n  </head>`)
     .replace('</body>', `  ${register}\n</body>`);
-  writeFileSync(indexPath, html);
 }
-writeFileSync(join(dist, '404.html'), html);
 writeFileSync(join(dist, '.nojekyll'), '');
 
 // 2. sw.js — precache wszystkich plików z dist (oprócz samego SW i 404).
@@ -68,11 +80,16 @@ const files = walk(dist)
   .map((p) => relative(dist, p).split(sep).join('/'))
   .filter((f) => !['sw.js', '404.html', '.nojekyll', 'metadata.json'].includes(f))
   .sort();
-const hash = createHash('sha256');
-for (const f of files) hash.update(f).update(readFileSync(join(dist, f)));
-const version = hash.digest('hex').slice(0, 12);
-const urls = files.map((f) => `${base}/${f}`);
+// Wersja liczona z treści plików, gotowego index.html i szablonu SW (zmiana samej rejestracji
+// też daje nową wersję); trafia do index.html jako <meta name="panda-version"> (stopka Profilu).
 const template = readFileSync(join(root, 'scripts/sw-template.js'), 'utf8');
+const hash = createHash('sha256').update(template).update(html);
+for (const f of files) hash.update(f).update(f === 'index.html' ? '' : readFileSync(join(dist, f)));
+const version = hash.digest('hex').slice(0, 12);
+html = html.replace(/<meta name="panda-version"[^>]*>\n?\s*/, '').replace('</head>', `<meta name="panda-version" content="${version}">\n  </head>`);
+writeFileSync(indexPath, html);
+writeFileSync(join(dist, '404.html'), html);
+const urls = files.map((f) => `${base}/${f}`);
 const sw = template
   .replace('__VERSION__', version)
   .replace('__BASE__', JSON.stringify(base))
