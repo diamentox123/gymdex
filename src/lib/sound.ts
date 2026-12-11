@@ -12,6 +12,7 @@
  */
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import { Platform } from 'react-native';
+import { useSoundPrefs } from '@/store/sound-prefs';
 
 const REST_DONE = require('../../assets/sounds/rest-done.wav');
 
@@ -60,11 +61,15 @@ export async function playRestDone() {
     } catch {
       /* przy pierwszym graniu pozycja i tak = 0 */
     }
+    p.volume = useSoundPrefs.getState().volume;
     p.play();
   } catch {
     /* nie psuj treningu, gdy dźwięk zawiedzie */
   }
 }
+
+/** Natywnie piknięć 3-2-1 nie ma (brak zasobu; w ostatnich sekundach działa haptyka). */
+export async function playCountdownBeep() {}
 
 /** Wstępnie ładuje zasób, by pierwsze odtworzenie nie miało opóźnienia. */
 export function warmUpSounds() {

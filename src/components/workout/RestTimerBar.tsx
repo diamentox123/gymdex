@@ -4,7 +4,7 @@
  * ukrycie. Powiadomienie systemowe planowane jest przy starcie timera.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Pressable, StyleSheet } from 'react-native';
+import { View, Pressable, StyleSheet, Platform } from 'react-native';
 import { Text } from '@/components/ui';
 import { Icon } from '@/components/Icon';
 import { useTheme, Spacing, Radius } from '@/theme';
@@ -13,7 +13,9 @@ import { useSettings } from '@/store/settings';
 import { formatDuration } from '@/lib/format';
 import { hapticSuccess, hapticTick } from '@/lib/haptics';
 import { cancelRestNotification } from '@/lib/notifications';
-import { playRestDone } from '@/lib/sound';
+import { playCountdownBeep, playRestDone } from '@/lib/sound';
+import { useSoundPrefs } from '@/store/sound-prefs';
+import { INITIAL_SIGNAL_STATE, remainingSeconds, stepRestSignals, type RestSignalState } from '@/lib/rest-timer';
 
 export function RestTimerBar() {
   const { c } = useTheme();
@@ -21,47 +23,63 @@ export function RestTimerBar() {
   const stopRest = useWorkout((s) => s.stopRest);
   const addRestTime = useWorkout((s) => s.addRestTime);
   const soundOn = useSettings((s) => s.settings?.restSound ?? true);
+  const countdownBeeps = useSoundPrefs((s) => s.countdownBeeps);
   const [now, setNow] = useState(Date.now());
-  const firedRef = useRef(false);
-  const lastTickRef = useRef<number>(-1);
+  const [flash, setFlash] = useState(false);
+  const signalRef = useRef<RestSignalState>(INITIAL_SIGNAL_STATE);
 
   useEffect(() => {
     if (!rest.active) return;
-    firedRef.current = false;
-    lastTickRef.current = -1;
-    const interval = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(interval);
+    signalRef.current = INITIAL_SIGNAL_STATE;
+    setFlash(false);
+    const tick = () => setNow(Date.now());
+    const interval = setInterval(tick, 250);
+    // Po wybudzeniu aplikacji (iOS zamraża timery) odśwież od razu ze znacznika czasu.
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') tick();
+    };
+    if (Platform.OS === 'web') document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(interval);
+      if (Platform.OS === 'web') document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [rest.active, rest.endsAt]);
 
-  const remaining = Math.max(0, Math.ceil((rest.endsAt - now) / 1000));
+  const remaining = remainingSeconds(rest.endsAt, now);
 
-  // Odliczanie czuć: lekki tick w ostatnich 3 sekundach (1 raz na sekundę).
   useEffect(() => {
-    if (rest.active && remaining > 0 && remaining <= 3 && lastTickRef.current !== remaining) {
-      lastTickRef.current = remaining;
+    if (!rest.active) return;
+    const sig = stepRestSignals(signalRef.current, rest.endsAt, now, countdownBeeps);
+    signalRef.current = sig.state;
+    if (sig.beep) {
       hapticTick();
+      void playCountdownBeep();
     }
-  }, [rest.active, remaining]);
-
-  useEffect(() => {
-    if (rest.active && remaining === 0 && !firedRef.current) {
-      firedRef.current = true;
+    if (sig.done) {
       hapticSuccess();
       // Dźwięk „następna seria" — słyszalny też gdy apka jest na wierzchu
       // (samo powiadomienie systemowe gra tylko w tle). Gra w słuchawkach.
-      if (soundOn) void playRestDone();
-      // Krótkie opóźnienie, by użytkownik zobaczył „0:00", potem chowamy.
-      const t = setTimeout(() => stopRest(), 800);
-      return () => clearTimeout(t);
+      if (soundOn && sig.audible) void playRestDone();
+      setFlash(true);
     }
-  }, [rest.active, remaining, stopRest, soundOn]);
+  }, [rest.active, rest.endsAt, now, countdownBeeps, soundOn]);
+
+  // Krótkie opóźnienie, by użytkownik zobaczył „0:00", potem chowamy.
+  useEffect(() => {
+    if (!flash) return;
+    const t = setTimeout(() => stopRest(), 800);
+    return () => clearTimeout(t);
+  }, [flash, stopRest]);
 
   if (!rest.active) return null;
 
   const progress = rest.total > 0 ? 1 - remaining / rest.total : 1;
 
   return (
-    <View style={[styles.wrap, { backgroundColor: c.elevated, borderColor: c.border }]}>
+    <View
+      testID="rest-timer"
+      style={[styles.wrap, { backgroundColor: flash ? c.primary : c.elevated, borderColor: c.border }]}
+    >
       {/* Pasek postępu */}
       <View style={[styles.progressTrack, { backgroundColor: c.surfaceAlt }]}>
         <View style={[styles.progressFill, { backgroundColor: c.primary, width: `${Math.min(100, progress * 100)}%` }]} />
@@ -79,10 +97,10 @@ export function RestTimerBar() {
         </Pressable>
 
         <View style={styles.center}>
-          <Text variant="caption" color={c.textSecondary}>
-            Odpoczynek
+          <Text variant="caption" color={flash ? c.onPrimary : c.textSecondary}>
+            {flash ? 'Koniec przerwy' : 'Odpoczynek'}
           </Text>
-          <Text variant="title" weight="800" color={c.primary}>
+          <Text variant="title" weight="800" color={flash ? c.onPrimary : c.primary}>
             {formatDuration(remaining)}
           </Text>
         </View>

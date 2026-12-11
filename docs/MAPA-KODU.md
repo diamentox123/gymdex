@@ -41,7 +41,7 @@ Wspólne dla obu: `schema.ts` (drizzle), `bootstrap.ts` (DDL, migracje, seed ćw
 Zasada: **natywne ścieżki bez zmian**, wariant webowy w pliku obok z sufiksem `.web.ts` (Metro wybiera go sam na webie; vitest i tsc widzą wersję natywną). Drobne różnice wyglądu — `Platform.OS === 'web'` w miejscu użycia.
 
 - `lib/web-setup.web.ts` — import z `app/_layout.tsx`: `Alert.alert` → `window.confirm`/`alert` (react-native-web ma pusty `Alert`), odblokowanie Web Audio pierwszym dotknięciem.
-- `lib/sound.web.ts` — dźwięk końca przerwy z Web Audio (oscylator, bez pliku).
+- `lib/sound.web.ts` — dźwięk końca przerwy z Web Audio (oscylator, bez pliku). Piknięcia 3-2-1 i głośność: `store/sound-prefs.ts` (zustand persist, klucz `panda-sound-prefs`, poza SQLite); logika sygnałów ze znacznika czasu: `lib/rest-timer.ts`; e2e: `scripts/e2e-rest-sound.mjs`.
 - `lib/notifications.web.ts` — brak powiadomień systemowych; tylko w aplikacji.
 - `lib/keep-awake.web.ts` — Wake Lock API z obsługą odmowy i ponownym przejęciem po powrocie na kartę.
 - `lib/backup-io.web.ts` — import przez `<input type="file">` (Pliki/iCloud na iPhonie), eksport przez Web Share z plikiem albo pobranie.

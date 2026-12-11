@@ -33,7 +33,7 @@ Dlaczego regularnie: dane są tylko w telefonie, w pamięci Safari. Usunięcie i
 - **Przerwany trening wraca.** Trwający trening zapisuje się w telefonie po każdej zmianie. Gdy iPhone zamknie aplikację w tle, po ponownym otwarciu zobaczysz „Trening w toku” i wrócisz do niego.
 - **Komunikat o błędzie zapisu** na górze ekranu: gdy pamięć telefonu odmówi zapisu, aplikacja ponawia go sama — wtedy od razu zrób eksport kopii. Gdy nie uda się wczytać danych, aplikacja nic nie zapisuje (żeby ich nie nadpisać) — zamknij ją i otwórz ponownie.
 - **Profil → Dane** pokazuje, czy Safari przyznało pamięć trwałą (dane nie znikną przy braku miejsca).
-- **Dźwięk końca przerwy** zadziała po pierwszym dotknięciu ekranu w trakcie treningu (tak działa Safari). Przełącznik wyciszenia iPhone'a może go wyciszyć.
+- **Dźwięk końca przerwy** zadziała po pierwszym dotknięciu ekranu w trakcie treningu (tak działa Safari). Przełącznik wyciszenia iPhone'a może go wyciszyć. Przy zablokowanym ekranie albo aplikacji w tle sygnał nie zagra, a przełącznik wyciszenia też go wycisza. Piknięcia 3-2-1 i głośność ustawisz w Profilu.
 - **Wibracji nie ma** — Safari na iPhonie ich nie obsługuje.
 - **Powiadomienia** o końcu przerwy pokazują się tylko w aplikacji, nie na zablokowanym ekranie.
 - Ekran nie gaśnie w trakcie treningu (jeśli iOS na to pozwala).

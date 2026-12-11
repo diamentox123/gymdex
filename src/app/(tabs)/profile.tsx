@@ -14,6 +14,9 @@ import { OptionRow } from '@/components/OptionRow';
 import { CoachSettings } from '@/components/CoachSettings';
 import { useTheme, Spacing, Radius } from '@/theme';
 import { useSettings } from '@/store/settings';
+import { useSoundPrefs } from '@/store/sound-prefs';
+import { stepVolume } from '@/lib/sound-prefs';
+import { playRestDone } from '@/lib/sound';
 import { useStorageStatus } from '@/db/web/storage-status';
 import { getBodyMeasurements } from '@/db/repo-stats';
 import { rebuildAllPRs } from '@/db/repo-workouts';
@@ -35,6 +38,10 @@ export default function ProfileTab() {
   const settings = useSettings((s) => s.settings);
   const update = useSettings((s) => s.update);
   const reloadSettings = useSettings((s) => s.load);
+  const countdownBeeps = useSoundPrefs((s) => s.countdownBeeps);
+  const setCountdownBeeps = useSoundPrefs((s) => s.setCountdownBeeps);
+  const volume = useSoundPrefs((s) => s.volume);
+  const setVolume = useSoundPrefs((s) => s.setVolume);
   const { persisted } = useStorageStatus();
 
   const [measurements, setMeasurements] = useState<BodyMeasurementRow[]>([]);
@@ -221,6 +228,21 @@ export default function ProfileTab() {
           label="Dźwięk końca przerwy"
           value={settings?.restSound ?? true}
           onChange={(v) => update({ restSound: v })}
+        />
+        <Divider style={{ marginVertical: Spacing.sm }} />
+        <ToggleRow label="Piknięcia 3-2-1" value={countdownBeeps} onChange={setCountdownBeeps} />
+        <Divider style={{ marginVertical: Spacing.sm }} />
+        <Stepper
+          label="Głośność sygnału"
+          value={`${Math.round(volume * 100)}%`}
+          onMinus={() => {
+            setVolume(stepVolume(volume, -0.1));
+            void playRestDone();
+          }}
+          onPlus={() => {
+            setVolume(stepVolume(volume, 0.1));
+            void playRestDone();
+          }}
         />
         <Divider style={{ marginVertical: Spacing.sm }} />
         <ToggleRow

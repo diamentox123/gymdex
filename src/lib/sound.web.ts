@@ -7,6 +7,8 @@
  * jednorazowe odblokowanie pod pierwsze dotknięcie ekranu. Przełącznik
  * wyciszenia w iPhonie wycisza Web Audio — tego nie da się obejść.
  */
+import { useSoundPrefs } from '@/store/sound-prefs';
+
 let ctx: AudioContext | null = null;
 
 function getCtx(): AudioContext | null {
@@ -38,13 +40,13 @@ function unlock() {
   }
 }
 
-function tone(c: AudioContext, freq: number, start: number, dur: number) {
+function tone(c: AudioContext, freq: number, start: number, dur: number, peak = 0.5) {
   const osc = c.createOscillator();
   const gain = c.createGain();
   osc.type = 'sine';
   osc.frequency.value = freq;
   gain.gain.setValueAtTime(0.0001, start);
-  gain.gain.exponentialRampToValueAtTime(0.5, start + 0.02);
+  gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), start + 0.02);
   gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
   osc.connect(gain).connect(c.destination);
   osc.start(start);
@@ -56,11 +58,24 @@ export async function playRestDone() {
     const c = getCtx();
     if (!c) return;
     if (c.state === 'suspended') await c.resume();
+    const peak = 0.6 * useSoundPrefs.getState().volume;
     const t = c.currentTime + 0.01;
-    tone(c, 880, t, 0.25);
-    tone(c, 1320, t + 0.28, 0.35);
+    tone(c, 880, t, 0.25, peak);
+    tone(c, 1320, t + 0.28, 0.35, peak);
   } catch {
     /* nie psuj treningu, gdy dźwięk zawiedzie */
+  }
+}
+
+/** Krótkie piknięcie odliczania 3-2-1 (niższe niż sygnał końca). */
+export async function playCountdownBeep() {
+  try {
+    const c = getCtx();
+    if (!c) return;
+    if (c.state === 'suspended') await c.resume();
+    tone(c, 660, c.currentTime + 0.01, 0.12, 0.45 * useSoundPrefs.getState().volume);
+  } catch {
+    /* noop */
   }
 }
 
