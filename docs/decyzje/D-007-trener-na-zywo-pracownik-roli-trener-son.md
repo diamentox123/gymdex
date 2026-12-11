@@ -1,7 +1,7 @@
 ---
 kod: D-007
 tytul: Trener na żywo: pracownik roli „trener” (sonnet) na trening, CLI wait/suggest
-status: proponowana
+status: przyjeta
 data: 2026-12-11
 autor: architekt
 ---
