@@ -1,7 +1,7 @@
 ---
 kod: D-014
 tytul: Coach context: PUT /v1/context gzip 1 MB/16 MB, backup tables, keep 3
-status: proponowana
+status: przyjeta
 data: 2026-12-11
 autor: architekt
 ---
