@@ -1,7 +1,7 @@
 ---
 kod: D-006
 tytul: Trener na żywo: pełny snapshot sesji z rev, pliki JSON poza repo
-status: proponowana
+status: przyjeta
 data: 2026-12-11
 autor: architekt
 ---
