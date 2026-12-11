@@ -31,7 +31,15 @@ if (!html.includes('rel="manifest"')) {
     '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">',
     '<meta name="apple-mobile-web-app-title" content="Panda">',
     '<meta name="format-detection" content="telephone=no">',
-    '<style>html,body{background:#0B0C0F;overscroll-behavior:none}</style>',
+    // Pełny ekran w trybie standalone na iOS: tło motywu wszędzie, wysokość 100dvh zamiast
+    // 100% (z black-translucent „100%” bywa krótsze o pasek statusu → czarny pas pod zakładkami).
+    '<style>html,body{background:#0B0C0F;overscroll-behavior:none}' +
+      '@supports (height:100dvh){html,body,#root{height:var(--app-h,100dvh)}}</style>',
+    // iOS standalone, okno na całą szerokość ekranu = cały ekran: wysokość z screen,
+    // bo innerHeight/100% potrafią pominąć pasek statusu. iPad w podziale ekranu → innerHeight.
+    `<script>(function(){var d=document.documentElement;if(!(navigator.standalone||matchMedia('(display-mode: standalone)').matches))return;` +
+      `function f(){var w=innerWidth,s=screen,h=w===s.width?s.height:w===s.height?s.width:innerHeight;` +
+      `d.style.setProperty('--app-h',Math.max(h,innerHeight)+'px')}f();addEventListener('resize',f)})()</script>`,
   ].join('\n    ');
   const register = `<script>
     if ('serviceWorker' in navigator) {
