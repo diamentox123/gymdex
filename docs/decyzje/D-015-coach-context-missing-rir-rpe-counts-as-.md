@@ -1,7 +1,7 @@
 ---
 kod: D-015
 tytul: Coach context: missing RIR/RPE counts as RIR 0 in e1RM
-status: proponowana
+status: przyjeta
 data: 2026-12-11
 autor: backend
 ---
