@@ -28,6 +28,15 @@ function ex(weight: string, reps: string, done = true): LiveExercise {
   };
 }
 
+describe('buildWorkoutInput — RIR', () => {
+  it('zapisuje wybrany RIR jako liczbę, brak jako null', () => {
+    const e = ex('100', '5');
+    e.sets.push({ ...e.sets[0], id: 's2', rir: '4' });
+    const sets = buildWorkoutInput('T', 0, 1000, null, [e], 'kg').exercises[0].sets;
+    expect(sets.map((s) => s.rir)).toEqual([null, 4]);
+  });
+});
+
 describe('buildWorkoutInput — konwersja jednostek', () => {
   it('w kg zapisuje wartość bez zmian', () => {
     const input = buildWorkoutInput('T', 0, 1000, null, [ex('82.5', '5')], 'kg');

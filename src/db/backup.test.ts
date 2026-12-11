@@ -67,3 +67,27 @@ describe('eksport CSV', () => {
     expect(csv).toContain('82.5');
   });
 });
+
+describe('RIR w kopii i CSV (K43/K44)', () => {
+  const withRir = () => {
+    const b = JSON.parse(JSON.stringify(SAMPLE_BACKUP));
+    b.tables.workout_sets[0].rir = 2;
+    return b;
+  };
+
+  it('stara kopia bez klucza rir importuje się (rir = null)', () => {
+    const old = JSON.parse(JSON.stringify(SAMPLE_BACKUP));
+    for (const s of old.tables.workout_sets) delete s.rir;
+    expect(importData(old).inserted.workout_sets).toBe(2);
+    expect(exportData().tables.workout_sets.map((s) => (s as { rir: unknown }).rir)).toEqual([null, null]);
+  });
+
+  it('rir przechodzi przez eksport kopii i trafia do CSV', () => {
+    importData(withRir());
+    expect((exportData().tables.workout_sets[0] as { rir: unknown }).rir).toBe(2);
+    const lines = exportWorkoutsCsv('kg').trim().split(/\r?\n/);
+    expect(lines[0].endsWith(',RIR')).toBe(true);
+    expect(lines[1]).toMatch(/,2$/);
+    expect(lines[2]).toMatch(/,$/);
+  });
+});

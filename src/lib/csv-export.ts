@@ -17,6 +17,7 @@ export interface CsvSetRow {
   distance: number | null;
   seconds: number | null;
   notes: string;
+  rir?: number | null; // na końcu wiersza — pierwsze kolumny zostają jak w Strong
 }
 
 const HEADER = [
@@ -30,6 +31,7 @@ const HEADER = [
   'Distance',
   'Seconds',
   'Notes',
+  'RIR',
 ];
 
 /** Escapuje pole CSV (RFC-4180): cudzysłowy, przecinki, nowe linie. */
@@ -58,6 +60,7 @@ export function buildCsv(rows: CsvSetRow[]): string {
         csvField(r.distance),
         csvField(r.seconds),
         csvField(r.notes),
+        csvField(r.rir ?? null),
       ].join(',')
     );
   }

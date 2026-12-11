@@ -175,6 +175,11 @@ export function ExerciseCard({
             Dyst.
           </Text>
         ) : null}
+        {fields.reps ? (
+          <Text variant="caption" color={c.textMuted} style={{ width: 44, textAlign: 'center' }}>
+            RIR
+          </Text>
+        ) : null}
         <View style={{ width: 38 }} />
       </View>
 

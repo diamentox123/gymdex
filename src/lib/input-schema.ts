@@ -46,3 +46,22 @@ export function weightColumnLabel(fields: InputFields, unit: string): string {
 export function supportsPlateCalc(t: InputType): boolean {
   return t === 'weight_reps' || t === 'weighted_bodyweight';
 }
+
+/** Wybór RIR przy serii (D-017): '' = brak, „4+” zapisywane jako 4. */
+export const RIR_OPTIONS = [
+  { value: '', label: '—' },
+  { value: '0', label: '0' },
+  { value: '1', label: '1' },
+  { value: '2', label: '2' },
+  { value: '3', label: '3' },
+  { value: '4', label: '4+' },
+] as const;
+
+/** Ponowne dotknięcie wybranej wartości ją odznacza. */
+export function pickRir(current: string, picked: string): string {
+  return current === picked ? '' : picked;
+}
+
+export function rirLabel(value: string): string {
+  return RIR_OPTIONS.find((o) => o.value === value && value !== '')?.label ?? '';
+}

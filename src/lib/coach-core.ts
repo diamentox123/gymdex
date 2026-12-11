@@ -153,7 +153,7 @@ export function buildSnapshot(
           weightKg: inRange(w == null ? null : toKg(w, unit), 0, 500),
           reps: inRange(num(x.reps), 0, 1000, true),
           rpe: inRange(num(x.rpe), 1, 10),
-          rir: inRange(num(x.rir), 0, 10),
+          rir: inRange(num(x.rir), 0, 10, true),
           durationSec: inRange(num(x.durationSec), 0, 86400),
           distanceM: inRange(num(x.distanceM), 0, 1e6),
           done: x.done,

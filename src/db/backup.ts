@@ -27,12 +27,13 @@ export function exportWorkoutsCsv(unit: Unit): string {
     weight: number | null;
     reps: number | null;
     rpe: number | null;
+    rir: number | null;
     distance_m: number | null;
     duration_sec: number | null;
     notes: string | null;
   }>(
     `SELECT w.started_at, w.name AS workout_name, e.name AS exercise_name,
-            ws.order_index, ws.weight, ws.reps, ws.rpe, ws.distance_m,
+            ws.order_index, ws.weight, ws.reps, ws.rpe, ws.rir, ws.distance_m,
             ws.duration_sec, we.notes
      FROM workout_sets ws
      JOIN workout_exercises we ON ws.workout_exercise_id = we.id
@@ -50,6 +51,7 @@ export function exportWorkoutsCsv(unit: Unit): string {
     weight: r.weight != null ? Math.round(displayWeight(r.weight, unit) * 100) / 100 : null,
     reps: r.reps,
     rpe: r.rpe,
+    rir: r.rir,
     distance: r.distance_m,
     seconds: r.duration_sec,
     notes: r.notes ?? '',

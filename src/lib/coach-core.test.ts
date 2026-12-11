@@ -78,6 +78,17 @@ describe('buildSnapshot', () => {
     expect(b.reps).toBe(5);
     expect(b.prev).toBeNull();
     expect(b.rpe).toBeNull();
+    expect(b.rir).toBeNull();
+  });
+
+  it('sends rir as an integer 0–4 only when set', () => {
+    const withRir = {
+      ...session,
+      exercises: [{ ...session.exercises[0], sets: [{ ...session.exercises[0].sets[0], rir: '2' }, { ...session.exercises[0].sets[0], rir: '4' }] }],
+    };
+    const [a, b] = buildSnapshot(withRir, 'kg', 1, 'active', 5).exercises[0].sets;
+    expect(a.rir).toBe(2);
+    expect(b.rir).toBe(4);
   });
 });
 

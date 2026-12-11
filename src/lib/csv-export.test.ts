@@ -35,12 +35,17 @@ describe('buildCsv', () => {
 
   it('zaczyna się nagłówkiem Strong-like', () => {
     const csv = buildCsv(rows);
-    expect(csv.split('\n')[0]).toBe('Date,Workout Name,Exercise Name,Set Order,Weight,Reps,RPE,Distance,Seconds,Notes');
+    expect(csv.split('\n')[0]).toBe('Date,Workout Name,Exercise Name,Set Order,Weight,Reps,RPE,Distance,Seconds,Notes,RIR');
   });
 
   it('zawiera wiersz danych', () => {
     const csv = buildCsv(rows);
     expect(csv).toContain('2026-06-13 12:00:00,Góra A,Wyciskanie sztangi,1,60,10,8,,,');
+  });
+
+  it('RIR na końcu wiersza (puste, gdy brak)', () => {
+    expect(buildCsv([{ ...rows[0], rir: 2 }]).split('\n')[1]).toMatch(/,2$/);
+    expect(buildCsv(rows).split('\n')[1]).toMatch(/,$/);
   });
 
   it('pusta lista = sam nagłówek', () => {
